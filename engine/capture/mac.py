@@ -49,3 +49,27 @@ class MacCapture:
     def stop(self):
         if self.proc.poll() is None:
             self.proc.terminate()
+
+
+class MacMicrophone:
+    """The user's microphone through the same helper (`syscap --mic`), only while a meeting is recorded."""
+    def __init__(self, on_audio, on_error):
+        self.on_audio, self.on_error = on_audio, on_error
+        self.proc = subprocess.Popen([helper_path(), "--mic"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                     stdin=subprocess.DEVNULL)
+        threading.Thread(target=self._audio, daemon=True).start()
+        threading.Thread(target=self._events, daemon=True).start()
+
+    def _audio(self):
+        while chunk := self.proc.stdout.read(1600 * 4):
+            self.on_audio(np.frombuffer(chunk, np.float32))
+
+    def _events(self):
+        for line in self.proc.stderr:
+            msg = line.decode(errors="replace").strip()
+            if msg and "capturing" not in msg:
+                self.on_error("microphone", f"Microphone problem: {msg.removeprefix('syscap: ')}")
+
+    def stop(self):
+        if self.proc.poll() is None:
+            self.proc.terminate()

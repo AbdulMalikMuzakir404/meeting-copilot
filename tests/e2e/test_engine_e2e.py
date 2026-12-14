@@ -24,7 +24,7 @@ if not shutil.which("say"):
 
 class EngineProc:
     def __init__(self, data_dir):
-        env = {**os.environ, "MEETING_COPILOT_DATA": str(data_dir)}
+        env = {**os.environ, "MEETING_COPILOT_DATA": str(data_dir), "MEETING_COPILOT_TEST": "1"}
         # MEETING_COPILOT_ENGINE_BIN=dist/engine/meeting-copilot-engine runs the same tests against the frozen build
         cmd = [os.environ["MEETING_COPILOT_ENGINE_BIN"]] if os.environ.get("MEETING_COPILOT_ENGINE_BIN") \
             else [sys.executable, "-m", "engine"]
@@ -236,3 +236,54 @@ def test_11_prompt_injection_in_documents_cannot_run_commands(tmp_path):
     finally:
         eng.close()
     assert not marker.exists(), "a command from the document or prompt was executed"
+
+
+
+def wav16k(path_aiff, out, delay_s=0.0, mix=None, mix_gain=0.35):
+    """AIFF from `say` -> 16 kHz mono WAV, optionally delayed and mixed with a quieter second recording (echo)."""
+    args = [ffmpeg(), "-v", "error", "-y", "-i", str(path_aiff)]
+    if mix is None:
+        args += ["-af", f"adelay={int(delay_s * 1000)}:all=1,apad=pad_dur=1"]
+    else:
+        args += ["-i", str(mix), "-filter_complex",
+                 f"[0:a]adelay={int(delay_s * 1000)}:all=1[a];[1:a]volume={mix_gain}[b];[a][b]amix=inputs=2:duration=longest:normalize=0,apad=pad_dur=1"]
+    subprocess.run(args + ["-ac", "1", "-ar", "16000", str(out)], check=True)
+
+
+def test_12_meeting_recording_summary_and_memory(tmp_path):
+    """Both sides of a meeting (with speaker echo in my microphone) -> transcript, summary, follow-up, stereo audio;
+    afterwards the copilot answers a question about that meeting."""
+    say = lambda text, out, voice: subprocess.run(["say", "-v", voice, "-o", str(out), text], check=True)
+    say("Hello everyone. We decided to release version two on Friday. Budi will prepare the release notes.",
+        tmp_path / "others.aiff", "Samantha")
+    say("Great. I will test the payment flow before Thursday.", tmp_path / "me.aiff", "Daniel")
+    wav16k(tmp_path / "others.aiff", tmp_path / "others.wav")
+    # my microphone: my own sentence after theirs, plus their voice leaking from the speakers (echo)
+    wav16k(tmp_path / "me.aiff", tmp_path / "me.wav", delay_s=9.0, mix=tmp_path / "others.aiff")
+    folder = tmp_path / "meetings"
+    eng = EngineProc(tmp_path / "data")
+    try:
+        eng.send("configure", settings={**FAST, "knowledge": [], "meetings_folder": str(folder)})
+        eng.send("learn", capture=False)
+        eng.ready()
+        eng.send("meeting_start")
+        eng.wait(lambda e: e["event"] == "meeting" and e["state"] == "recording", 30)
+        eng.send("meeting_test_feed", feeds={"others": str(tmp_path / "others.wav"), "me": str(tmp_path / "me.wav")})
+        seen = []
+        eng.wait(lambda e: e["event"] == "transcript" and seen.append(e["speaker"]) is None and "me" in seen, 180)
+        eng.send("meeting_stop")
+        saved, _ = eng.wait(lambda e: e["event"] == "meeting" and e["state"] in ("saved", "error"), 300)
+        assert saved["state"] == "saved", saved
+        out = Path(saved["path"])
+        transcript = (out / "transcript.md").read_text()
+        me_lines = [l for l in transcript.splitlines() if "**Me:**" in l]
+        assert "Friday" in transcript and any("payment" in l.lower() for l in me_lines), transcript
+        assert not any("budi" in l.lower() or "release notes" in l.lower() for l in me_lines), "echo kept as mine"
+        summary = (out / "summary.md").read_text()
+        assert "friday" in summary.lower() and "title:" in summary and (out / "follow-up.md").exists()
+        probe = subprocess.run([ffmpeg(), "-i", str(out / "audio.m4a")], capture_output=True, text=True).stderr
+        assert "stereo" in probe
+        done, _ = eng.ask("In our last meeting, when did we decide to release version two?")
+        assert done["event"] == "answer_done" and "friday" in done["text"].lower(), done
+    finally:
+        eng.close()

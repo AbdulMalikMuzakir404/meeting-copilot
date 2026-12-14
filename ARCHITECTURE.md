@@ -23,6 +23,7 @@ Three parts in one repository, talking over one small contract:
 | `attachments/` | typed-prompt files: images, videos (frames + transcript), documents | config, events |
 | `capture/` | platform audio + global hotkeys (`base.Capture`; `mac.py`) | config, events |
 | `skills/` | Agent Skills (`SKILL.md`): built-in answering + meeting skills, the user's own skills folder, matching | — |
+| `meeting/` | recording building blocks: `segment.py` (energy VAD), `echo.py` (acoustic + text echo filter), `store.py` (meeting folder, live transcript, audio, recovery), `coach.py` (speaking stats) | — |
 | `session/` | one meeting: `Conversation`, `UsageMeter`, `Assistant` (answering), `LiveInput` (hold-to-talk, screenshot) | leaves |
 | `engine.py` | `Engine` facade: wires settings → provider/STT → knowledge → session | everything above |
 | `server/` | transport only: `protocol.py` (JSON lines), `worker.py` (job queue), `commands.py` (registry) | `engine`, `events`, `errors`, `logs` |
@@ -113,6 +114,18 @@ States: `starting, loading, learning, ready, recording, processing, error`. Type
   `uv run python -m tests.eval.answer_quality <label>`; `--rejudge` grades saved answers again. Results:
   `tests/eval/results/`. Baseline → current prompt: naturalness 2.00 → 3.88 (Sonnet), grounded 14 → 14/16,
   language 15 → 16/16; Fable 5.2: 3.94, 16/16, 16/16 but ~12 s to the first word.
+
+## Meeting recording
+
+`session/meeting.py` `MeetingRecorder`: system audio (others) comes from the running capture, the microphone (me)
+from `syscap --mic` (started only while recording). Each stream is cut into utterances; one transcription thread
+shares the speech model with hold-to-talk (`Assistant.stt_lock`). "Me" utterances wait until the others' stream has
+caught up and are dropped when they are speaker echo (same loudness pattern as the system audio, or the same words).
+On Stop the engine summarizes on its own thread (`meeting-summary` skill, advisor if on), drafts the follow-up,
+computes coach stats, encodes `audio.m4a` (left me, right others) and renames the folder after the AI title.
+`meta.json` stays `recording` until then, so a quit or crash is finished on the next launch. Saved summaries are
+added to the system prompt as PAST MEETINGS when `meeting_memory` is on.
+Commands: `meeting_start` / `meeting_stop` / `meetings_list`; events `meeting{state}`, `transcript`, `meetings`.
 
 ## How to extend
 

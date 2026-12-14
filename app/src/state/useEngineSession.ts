@@ -13,7 +13,8 @@ export type Asked = { text: string; attachments: Attachment[] };
 export type Notice = { message: string; code?: ErrorCode };
 
 // Problems that need the user, most important first. A warning never replaces a more important one.
-const STICKY: ErrorCode[] = ["keychain", "permission", "capture", "knowledge_too_large", "knowledge_file", "no_knowledge"];
+const STICKY: ErrorCode[] = ["keychain", "permission", "capture", "microphone", "knowledge_too_large", "knowledge_file",
+  "no_knowledge"];
 const rank = (c?: ErrorCode) => (c && STICKY.includes(c) ? STICKY.indexOf(c) : STICKY.length);
 
 export function useEngineSession() {

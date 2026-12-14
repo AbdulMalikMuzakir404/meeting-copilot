@@ -19,14 +19,20 @@ class LiveInput:
         self.capture, self.image = None, None
         self.hold_key, self.shot_key = 61, 54
         self.pressed_at = 0.0
+        self.also_audio = None  # e.g. the meeting recorder: gets the same system audio
 
     def start(self, hold_key, shot_key):
         self.stop()
         self.hold_key, self.shot_key = hold_key, shot_key
-        self.capture = make_capture(self.recorder.feed, self.on_key,
+        self.capture = make_capture(self._audio, self.on_key,
                                     lambda kind, m: self.emit(ev.WARNING, message=m, kind=kind,
                                                               code="permission" if kind == "hotkeys" else "capture"),
                                     (hold_key, shot_key))
+
+    def _audio(self, chunk):
+        self.recorder.feed(chunk)
+        if self.also_audio:
+            self.also_audio(chunk)
 
     def stop(self):
         if self.capture:

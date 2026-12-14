@@ -55,9 +55,43 @@ fn previewable(p: &Path) -> bool {
     PREVIEW_EXT.contains(&ext.as_str()) && p.is_file()
 }
 
+/// Opens a recorded meeting's folder or one of its files - nothing else (it must sit in a folder with meta.json).
+#[tauri::command]
+pub fn open_meeting(app: AppHandle, path: String) -> Result<(), String> {
+    let p = Path::new(&path);
+    if !is_meeting_path(p) {
+        return Err("not a meeting folder".into());
+    }
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_path(p.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
+fn is_meeting_path(p: &Path) -> bool {
+    const FILES: [&str; 4] = ["summary.md", "transcript.md", "follow-up.md", "audio.m4a"];
+    let Ok(p) = p.canonicalize() else { return false };
+    if p.is_dir() {
+        return p.join("meta.json").is_file();
+    }
+    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    FILES.contains(&name) && p.parent().is_some_and(|d| d.join("meta.json").is_file())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{previewable, sanitize_ext};
+    use super::{is_meeting_path, previewable, sanitize_ext};
+
+    #[test]
+    fn only_meeting_folders_and_their_files_can_be_opened() {
+        let dir = std::env::temp_dir().join(format!("mc-meeting-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("summary.md"), "x").unwrap();
+        assert!(!is_meeting_path(&dir), "no meta.json yet");
+        std::fs::write(dir.join("meta.json"), "{}").unwrap();
+        std::fs::write(dir.join("notes.sh"), "x").unwrap();
+        assert!(is_meeting_path(&dir) && is_meeting_path(&dir.join("summary.md")));
+        assert!(!is_meeting_path(&dir.join("notes.sh")) && !is_meeting_path(Path::new("/etc/passwd")));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
     use std::path::Path;
 
     #[test]

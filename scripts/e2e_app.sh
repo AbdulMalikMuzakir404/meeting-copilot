@@ -5,6 +5,7 @@
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOG="$(mktemp -t mc-e2e).jsonl"
+INPUT="$LOG.input"; : > "$INPUT"
 export PATH="$HOME/.cargo/bin:$PATH"
 fail() { echo "  ✗ $1"; tail -5 "$LOG" 2>/dev/null | cut -c1-200; cleanup; exit 1; }
 cleanup() {
@@ -19,7 +20,7 @@ swiftc -O "$ROOT/native/macos/testing/presskey.swift" -o "$ROOT/native/macos/bin
 "$ROOT/scripts/build_native.sh" >/dev/null || fail "build syscap"
 cleanup
 echo "  … starting app (log: $LOG)"
-(cd "$ROOT/app" && MEETING_COPILOT_E2E_LOG="$LOG" bun run tauri dev >"$LOG.tauri" 2>&1 &)
+(cd "$ROOT/app" && MEETING_COPILOT_E2E_LOG="$LOG" MEETING_COPILOT_E2E_INPUT="$INPUT" bun run tauri dev >"$LOG.tauri" 2>&1 &)
 wait_for '"state": "ready"' 300 || fail "app/engine did not reach Ready"
 echo "  ✓ app started, engine studied/loaded knowledge and is Ready"
 pgrep -f "native/macos/bin/syscap" >/dev/null || fail "audio capture helper not running"
@@ -49,6 +50,22 @@ sleep 0.5; "$ROOT/native/macos/bin/presskey" 61 up
 for _ in $(seq 1 120); do [ "$(grep -c '"event": "answer_done"' "$LOG")" -gt "$answers" ] && break; sleep 1; done
 [ "$(grep -c '"event": "answer_done"' "$LOG")" -gt "$answers" ] || fail "no answer after the restart"
 echo "  ✓ answered again after the restart"
+
+# Meeting recording: Record, the "others" speak through the speakers (the real microphone hears them too: echo),
+# Stop, then the meeting folder must have a transcript and a summary.
+MEET="$(mktemp -d -t mc-meet)"
+echo "{\"cmd\":\"meeting_start\",\"folder\":\"$MEET\"}" >> "$INPUT"
+wait_for '"state": "recording"' 30 || fail "meeting did not start"
+say "We agreed to move the launch to Friday, and Sarah will update the pricing page."
+sleep 3
+echo '{"cmd":"meeting_stop"}' >> "$INPUT"
+wait_for '"state": "saved"' 240 || fail "meeting was not saved"
+SAVED="$(ls -d "$MEET"/*/ | head -1)"
+grep -qi "friday" "$SAVED/transcript.md" || fail "meeting transcript misses the spoken words"
+grep -qiE "friday|jumat" "$SAVED/summary.md" || fail "meeting summary misses the decision"
+if grep -q "\*\*Me:\*\*.*[Ff]riday" "$SAVED/transcript.md"; then fail "speaker echo was kept as my words"; fi
+echo "  ✓ recorded a meeting: transcript + summary saved, speaker echo filtered ($(basename "$SAVED"))"
+rm -rf "$MEET"
 
 cleanup
 if pgrep -f "python -m engine" >/dev/null || pgrep -f "native/macos/bin/syscap" >/dev/null; then fail "orphan engine/capture processes after quit"; fi

@@ -8,6 +8,7 @@ import type { ErrorAction } from "../shared/errors";
 import { buildDiagnostics } from "../state/diagnostics";
 import { useAttachments } from "../state/useAttachments";
 import { useEngineSession } from "../state/useEngineSession";
+import { useMeeting } from "../state/useMeeting";
 import { usePermissions } from "../state/usePermissions";
 import Onboarding, { type StepId } from "../features/onboarding/Onboarding";
 import Overlay from "../features/overlay/Overlay";
@@ -25,6 +26,7 @@ export default function App() {
   const session = useEngineSession();
   const attachments = useAttachments();
   const permissions = usePermissions();
+  const meeting = useMeeting();
   const viewRef = useRef(view);
   viewRef.current = view;
   const started = useRef(false);
@@ -76,11 +78,11 @@ export default function App() {
                          onSave={onSave} onDone={() => setView({ name: "overlay" })} />;
     case "settings":
       return <SettingsPanel initial={settings} claude={session.claude} knowledgeTokens={session.knowledgeTokens}
-                            learning={session.status.state === "learning"} skills={session.skills} dropped={dropped} onDroppedUsed={() => setDropped([])} onClose={() => setView({ name: "overlay" })}
+                            learning={session.status.state === "learning"} skills={session.skills} meeting={meeting} dropped={dropped} onDroppedUsed={() => setDropped([])} onClose={() => setView({ name: "overlay" })}
                             onSave={onSave} startSection={view.section} onCopyDiagnostics={copyDiagnostics}
                             onRunSetup={() => setView({ name: "onboarding" })} />;
     default:
       return <Overlay settings={settings} session={session} attachments={attachments} permissionsMissing={permissions.missing}
-                      onOpenSettings={() => setView({ name: "settings" })} onAction={onAction} />;
+                      meeting={meeting} onOpenSettings={() => setView({ name: "settings" })} onAction={onAction} />;
   }
 }

@@ -75,6 +75,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
     let mut e2e_log = std::env::var("MEETING_COPILOT_E2E_LOG")
         .ok()
         .and_then(|p| std::fs::OpenOptions::new().create(true).append(true).open(p).ok());
+    start_e2e_input(app);
     std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if let Some(f) = e2e_log.as_mut() {
@@ -85,6 +86,30 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         on_engine_exit(&handle);
     });
     Ok(())
+}
+
+/// Test hook: MEETING_COPILOT_E2E_INPUT=<file> forwards each line appended to that file to the engine, so the
+/// full-app smoke test can press Record/Stop. Unset in normal use.
+fn start_e2e_input(app: &AppHandle) {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    let Ok(path) = std::env::var("MEETING_COPILOT_E2E_INPUT") else { return };
+    let handle = app.clone();
+    STARTED.call_once(move || {
+        std::thread::spawn(move || {
+            let mut done = 0;
+            loop {
+                std::thread::sleep(Duration::from_millis(200));
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                for line in text.lines().skip(done) {
+                    let state = handle.state::<EngineProcess>();
+                    if let Some(stdin) = state.stdin.lock().unwrap().as_mut() {
+                        let _ = writeln!(stdin, "{line}").and_then(|_| stdin.flush());
+                    }
+                    done += 1;
+                }
+            }
+        });
+    });
 }
 
 /// The engine's output ended: if we did not ask it to stop, it crashed → restart it (with a crash-loop guard).

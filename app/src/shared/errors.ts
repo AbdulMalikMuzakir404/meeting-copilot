@@ -3,6 +3,7 @@ import type { Key } from "./i18n";
 
 export type ErrorCode = "auth" | "billing" | "rate_limit" | "network" | "timeout" | "not_logged_in" | "not_installed"
   | "model" | "permission" | "no_knowledge" | "knowledge_file" | "knowledge_too_large" | "capture" | "keychain"
+  | "microphone"
   | "unknown";
 
 export type ErrorAction = "ai-settings" | "permissions" | "knowledge" | "retry" | "diagnostics";
@@ -22,6 +23,7 @@ export const ERROR_INFO: Record<ErrorCode, { title: Key; hint: Key; action: Erro
   knowledge_file: { title: "errKnowledgeFile", hint: "errKnowledgeFileHint", action: "knowledge" },
   knowledge_too_large: { title: "errTooLarge", hint: "errTooLargeHint", action: "knowledge" },
   keychain: { title: "errKeychain", hint: "errKeychainHint", action: "ai-settings" },
+  microphone: { title: "errMic", hint: "errMicHint", action: "permissions" },
   unknown: { title: "errUnknown", hint: "errUnknownHint", action: "diagnostics" },
 };
 

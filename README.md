@@ -13,6 +13,9 @@ question and shows you a short answer from *your* material.
 - **Your AI, your key**: Anthropic (Claude) or OpenAI; your keys stay in the OS keychain
 - Speech-to-text runs **on your computer** (Whisper)
 - Optional **private overlay** that hides the window from screen sharing
+- **Record a meeting** (Start/Stop): your voice and the others, live transcript, then an AI summary, follow-up
+  draft, speaking-coach stats and the audio, saved in its own folder; ask later about past meetings
+- **Skills**: natural spoken answers out of the box; add your own Agent Skills (`SKILL.md`)
 
 > **Status: v0.1 beta** — macOS on Apple Silicon. Windows is in progress. Feedback very welcome.
 

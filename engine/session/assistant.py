@@ -1,4 +1,6 @@
 """Answering: typed prompts, spoken questions and attachments, streamed through the AI provider."""
+import threading
+
 from .. import events as ev
 from ..ai import Cancelled
 from ..ai import prompts
@@ -20,12 +22,15 @@ class Assistant:
         self.user_skills = []   # the user's own skills, matched to each question
         self.same_language = True  # answer language "same as the question"
         self.advise = False        # let the AI consult the advisor on live answers (slower)
+        self.stt_lock = threading.Lock()
+        self.on_answered = None    # (question, answer) -> None, e.g. logged into the meeting being recorded
         self.answering = False  # an answer is being generated (see is_answering)
         self.answer_turn = 0
         self.status_muted = lambda: False  # while the user holds the ask key, "recording" owns the status
 
     def transcribe(self, audio):
-        return self.stt.transcribe(audio, self.glossary)
+        with self.stt_lock:  # hold-to-talk and the meeting recorder share one speech model
+            return self.stt.transcribe(audio, self.glossary)
 
     def answer_audio(self, audio, image=None, ticket=None):
         """A spoken question, optionally with a screenshot (bytes, media_type) attached before speaking."""
@@ -95,6 +100,8 @@ class Assistant:
             return None
         conv.record(question, ans)
         self.usage.add(usage)
+        if self.on_answered:
+            self.on_answered(question, ans)
         self.answering = False  # before READY: a key released right now must not restore "Answering…"
         self.emit(ev.ANSWER_DONE, text=ans, turn=turn, usage=vars(usage), session=self.usage.totals)
         self._status(ev.READY, "Ready")

@@ -4,6 +4,7 @@ import { t, type Key, type Lang } from "../../../shared/i18n";
 import type { usePermissions } from "../../../state/usePermissions";
 
 const ROWS: { kind: PermissionKind; title: Key; desc: Key }[] = [
+  { kind: "microphone", title: "obPermMic", desc: "obPermMicDesc" },
   { kind: "screen", title: "obPermScreen", desc: "obPermScreenDesc" },
   { kind: "input", title: "obPermInput", desc: "obPermInputDesc" },
 ];

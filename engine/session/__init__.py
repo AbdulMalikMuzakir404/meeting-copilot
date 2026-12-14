@@ -2,6 +2,7 @@
 from .assistant import Assistant
 from .conversation import Conversation
 from .live import LiveInput
+from .meeting import MeetingRecorder
 from .usage import UsageMeter
 
-__all__ = ["Assistant", "Conversation", "LiveInput", "UsageMeter"]
+__all__ = ["Assistant", "Conversation", "LiveInput", "MeetingRecorder", "UsageMeter"]

@@ -123,3 +123,27 @@ def test_ai(engine, msg, emit):
 @command("diagnostics")
 def diagnostics(engine, msg, emit):
     emit(ev.DIAGNOSTICS, log=engine.diagnostics_log())
+
+
+@command("meeting_start")
+def meeting_start(engine, msg, emit):
+    engine.meeting_start(msg.get("folder"))  # folder: tests only; normally the meetings folder setting
+
+
+@command("meeting_stop")
+def meeting_stop(engine, msg, emit):
+    engine.meeting_stop()
+
+
+@command("meetings_list")
+def meetings_list(engine, msg, emit):
+    emit(ev.MEETINGS, meetings=engine.meetings())
+
+
+@command("meeting_test_feed", background=True)
+def meeting_test_feed(engine, msg, emit):
+    """Tests only (MEETING_COPILOT_TEST=1): play WAV files into the recorder instead of real audio devices."""
+    import os
+    if os.environ.get("MEETING_COPILOT_TEST") != "1":
+        raise RuntimeError("meeting_test_feed is only available in tests")
+    engine.meeting_test_feed({k: checked_file(v, 500 * 1024 * 1024) for k, v in msg.get("feeds", {}).items()})

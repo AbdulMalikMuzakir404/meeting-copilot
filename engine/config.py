@@ -29,7 +29,15 @@ class Settings:
     skills_dir: str = str(Path.home() / "Documents" / "Meeting Copilot" / "skills")  # the user's own SKILL.md folders
     disabled_skills: list = field(default_factory=list)  # skill names switched off
     advisor: str = "study"                 # off | study (study notes + meeting summaries) | all (also live answers)
+    meetings_folder: str = str(Path.home() / "Documents" / "Meeting Copilot")  # one subfolder per recorded meeting
+    save_audio: bool = True
+    live_transcript: bool = True
+    meeting_memory: bool = True            # past meeting summaries are part of what the AI knows
+    follow_up: bool = True                 # draft a follow-up email/message after each meeting
+    speaking_coach: bool = True
 
     @classmethod
     def from_dict(cls, d):
-        return cls(**{k: v for k, v in (d or {}).items() if k in cls.__dataclass_fields__})
+        # an empty folder setting means "the default", never the current directory
+        return cls(**{k: v for k, v in (d or {}).items() if k in cls.__dataclass_fields__
+                      and not (k in ("meetings_folder", "skills_dir") and not v)})

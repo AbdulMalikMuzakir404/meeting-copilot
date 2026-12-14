@@ -3,7 +3,9 @@
 // Needs "Screen & System Audio Recording" permission for the app that runs it (e.g. Terminal).
 // Optional: --keys 61,54 also reports those keys (modifier keycodes, e.g. 61 = right Option,
 // 54 = right Command) as "KEY_DOWN <code>" / "KEY_UP <code>" lines on stderr, from any app.
-// That needs "Input Monitoring" permission. Build: swiftc -O syscap.swift -o syscap
+// That needs "Input Monitoring" permission.
+// `syscap --mic` instead writes the MICROPHONE (16 kHz mono float32). That needs "Microphone" permission. Build: swiftc -O syscap.swift -o syscap
+import AVFoundation
 import Foundation
 import ScreenCaptureKit
 import CoreMedia
@@ -28,8 +30,36 @@ final class Sink: NSObject, SCStreamOutput, SCStreamDelegate {
 
 let sink = Sink()
 var stream: SCStream?  // kept alive for the life of the process
+let micMode = CommandLine.arguments.contains("--mic")
+let micEngine = AVAudioEngine()
 
-Task {
+func runMicrophone() {
+    // Plain microphone capture. Speaker echo (the other participants heard through the mic) is removed later from
+    // the transcript, where it shows up as the same words as the system-audio stream at the same time.
+    let input = micEngine.inputNode
+    let inFormat = input.outputFormat(forBus: 0)
+    guard let outFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false),
+          let converter = AVAudioConverter(from: inFormat, to: outFormat) else { fail("syscap: microphone format not supported") }
+    input.installTap(onBus: 0, bufferSize: 4096, format: inFormat) { buf, _ in
+        let capacity = AVAudioFrameCount(Double(buf.frameLength) * 16000 / inFormat.sampleRate) + 64
+        guard let out = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: capacity) else { return }
+        var given = false
+        var err: NSError?
+        converter.convert(to: out, error: &err) { _, status in
+            if given { status.pointee = .noDataNow; return nil }
+            given = true
+            status.pointee = .haveData
+            return buf
+        }
+        if let ch = out.floatChannelData, out.frameLength > 0 {
+            FileHandle.standardOutput.write(Data(bytes: ch[0], count: Int(out.frameLength) * 4))
+        }
+    }
+    do { try micEngine.start() } catch { fail("syscap: microphone: \(error.localizedDescription)") }
+    FileHandle.standardError.write("syscap: capturing microphone\n".data(using: .utf8)!)
+}
+
+if micMode { runMicrophone() } else { Task {
     do {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first else { fail("syscap: no display found") }
@@ -50,7 +80,7 @@ Task {
     } catch {
         fail("syscap: \(error.localizedDescription)")
     }
-}
+} }
 // Global hold keys: listen-only tap on modifier changes; each event for a watched key flips its state.
 var watched: [Int64: Bool] = [:]
 // NX_DEVICE*KEYMASK bits in CGEventFlags: tell left and right modifiers apart.

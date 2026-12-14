@@ -102,3 +102,34 @@ def user_message(question, history, has_image, extra_text="", typed=False, skill
     if skills:  # user skills matched to this question (kept out of the cached system prompt)
         text += "\n\nAlso follow these skills for this answer:\n" + "\n\n".join(f"## {s.name}\n{s.body}" for s in skills)
     return text
+
+
+def summary_prompt(skill, answer_language, length_hint=""):
+    """System prompt for a meeting summary; the reply's first line is the title."""
+    lang = ("Write in the main language of the transcript." if answer_language in (None, "", "same")
+            else f"Write in {LANGUAGES.get(answer_language, answer_language)}.")
+    return (f"You summarize a recorded meeting from its transcript.\n{skill}\n\n{lang}\n"
+            "Output format: the FIRST line is `TITLE: <a specific title, max 8 words>`, then the summary in Markdown "
+            f"starting with the TL;DR section (no top-level heading).{length_hint}")
+
+
+def follow_up_prompt(skill, answer_language):
+    lang = ("Write in the language of the summary." if answer_language in (None, "", "same")
+            else f"Write in {LANGUAGES.get(answer_language, answer_language)}.")
+    return f"You draft the follow-up after a meeting from its summary.\n{skill}\n\n{lang}\nOutput Markdown only."
+
+
+def meeting_material(transcript, qa):
+    text = "TRANSCRIPT (Me = the user of this app, Others = other participants):\n" + transcript
+    if qa:
+        text += "\n\nQUESTIONS I ANSWERED WITH MY COPILOT DURING THE MEETING:\n" + "\n".join(
+            f"Q: {x['q']}\nA: {x['a']}" for x in qa)
+    return text
+
+
+def past_meetings_block(summaries):
+    """[(title, date, summary_md)] newest first -> a knowledge section."""
+    if not summaries:
+        return ""
+    return "=== PAST MEETINGS (newest first; use for questions about earlier meetings) ===\n" + "\n\n".join(
+        f"## {title} ({date})\n{body}" for title, date, body in summaries)

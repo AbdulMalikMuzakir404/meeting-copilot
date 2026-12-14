@@ -14,8 +14,8 @@ export const secretSet = (name: string, value: string) => invoke("secret_set", {
 /** Let the UI show thumbnails of user files (the asset scope is otherwise the app cache only). */
 export const allowPreview = (paths: string[]) => invoke("allow_preview", { paths });
 
-export type Permissions = { screen: boolean; input: boolean; needed: boolean };
-export type PermissionKind = "screen" | "input";
+export type Permissions = { screen: boolean; input: boolean; microphone: boolean; needed: boolean };
+export type PermissionKind = "screen" | "input" | "microphone";
 export const permissionsStatus = () => invoke<Permissions>("permissions_status");
 export const requestPermission = (kind: PermissionKind) => invoke<boolean>("request_permission", { kind });
 export const openPrivacySettings = (kind: PermissionKind) => invoke("open_privacy_settings", { kind });
@@ -24,6 +24,9 @@ export const restartApp = () => invoke("restart_app");
 export type AppInfo = { version: string; os: string; arch: string; app_log: string };
 export const appInfo = () => invoke<AppInfo>("app_info");
 export const openLogsFolder = () => invoke("open_logs_folder");
+/** Opens a recorded meeting's folder or one of its files (summary.md, transcript.md, …). */
+export const openMeeting = (path: string) => invoke("open_meeting", { path });
+export type { MeetingEvent } from "./engine";
 /** Creates the user's skills folder if needed and shows it in Finder. */
 export const openSkillsFolder = () => invoke("open_skills_folder");
 

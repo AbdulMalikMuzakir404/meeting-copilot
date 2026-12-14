@@ -36,6 +36,7 @@ pub fn run() {
             dialog::pick_paths,
             files::save_temp,
             files::allow_preview,
+            files::open_meeting,
             permissions::permissions_status,
             permissions::request_permission,
             permissions::open_privacy_settings,

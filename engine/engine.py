@@ -1,9 +1,12 @@
 """Engine facade: wires settings, knowledge, AI provider, speech and the live session together.
 The server layer only talks to this class; nothing here knows about JSON or stdout."""
 import contextlib
+import os
 import threading
 from dataclasses import asdict
 from pathlib import Path
+
+import numpy as np
 
 from . import events as ev
 from .ai import make_provider, prompts
@@ -12,7 +15,10 @@ from . import logs
 from .config import Settings, data_dir
 from .errors import classify
 from .knowledge import StudyCache, estimate_tokens, knowledge_files
-from .session import Assistant, LiveInput
+from .capture import make_microphone
+from .meeting import list_meetings, speaking_stats, unfinished_meetings
+from .meeting.coach import stats_markdown
+from .session import Assistant, LiveInput, MeetingRecorder
 from .skills import load_skills
 from .speech import STT, read_wav
 
@@ -45,6 +51,13 @@ class Engine:
                               cancel=self.cancel,
                               is_answering=self.assistant.is_answering)
         self.assistant.status_muted = lambda: self.live.recorder.recording
+        # tests feed audio files instead of real devices (see meeting_test_feed)
+        testing = os.environ.get("MEETING_COPILOT_TEST") == "1"
+        self.meeting = MeetingRecorder(emit, self.assistant.transcribe,
+                                       (lambda on_audio, on_error: None) if testing else make_microphone)
+        self.live.also_audio = self.meeting.feed_others
+        self.assistant.on_answered = self._answered_during_meeting
+        self.recovered = False
 
     def _submit_spoken(self, audio, image):
         ticket = self.assistant.conversation.ticket()
@@ -95,6 +108,9 @@ class Engine:
         self._build_system()
         self.emit(ev.CONFIGURED, settings=asdict(s))
 
+    def meeting_skill(self, name):
+        return next((k.body for k in self.skills if k.name == name), "")
+
     def answer_skills(self):
         return [k for k in self.skills if k.use == "answer"]
 
@@ -105,6 +121,10 @@ class Engine:
                                                           s.context_mode, s.effort, self.answer_skills())
         elif self.assistant.system is not None:  # general mode (no knowledge): keep it in the current language
             self.assistant.system = prompts.general_prompt(s.answer_language, s.effort, self.answer_skills())
+        if self.assistant.system is not None and s.meeting_memory:
+            past = prompts.past_meetings_block(self.past_meetings())
+            if past:
+                self.assistant.system += "\n\n" + past
 
     def learn(self, relearn=False):
         """Study the knowledge once (cached by content), then build the system prompt from the notes."""
@@ -119,6 +139,7 @@ class Engine:
             self.warm_up_stt()
             if capture:
                 self.start_capture()
+        self.recover_meetings()
 
     @contextlib.contextmanager
     def _getting_ready(self):
@@ -167,6 +188,119 @@ class Engine:
         self._build_system()
         self.emit(ev.KNOWLEDGE, files=[str(f) for f in files], tokens=estimate_tokens(self.assistant.system))
 
+    # -- meetings ---------------------------------------------------------------------
+    PAST_MEETINGS_CHARS = 80_000  # about 20k tokens of recent summaries
+
+    def past_meetings(self):
+        out, used = [], 0
+        for m in list_meetings(self.settings.meetings_folder):
+            if m["status"] != "saved" or not m["summary"]:
+                continue
+            body = Path(m["summary"]).read_text(encoding="utf-8", errors="replace")
+            if used + len(body) > self.PAST_MEETINGS_CHARS:
+                break
+            out.append((m["title"], (m["started"] or "")[:10], body))
+            used += len(body)
+        return out
+
+    def meeting_start(self, folder=None):
+        if self.live.capture is None and os.environ.get("MEETING_COPILOT_TEST") != "1":
+            raise RuntimeError("Meeting audio is not being captured yet: wait until Ready (and allow Screen & System "
+                               "Audio Recording).")
+        s = self.settings
+        lang = "id" if s.answer_language == "id" or (s.answer_language in ("", "same") and s.meeting_language == "id") \
+            else "en"
+        return self.meeting.start(folder or s.meetings_folder, lang, s.save_audio, s.live_transcript)
+
+    def meeting_stop(self):
+        """Stop recording now; summarizing runs on its own thread (it can take a minute)."""
+        store = self.meeting.stop()
+        if store is None:
+            return None
+        self.emit(ev.MEETING, state="finalizing", path=str(store.folder))
+        threading.Thread(target=self._finish_safely, args=(store,), daemon=True).start()
+        return store
+
+    def _finish_safely(self, store, recovered=False):
+        try:
+            self.finish_meeting(store, recovered)
+        except Exception as e:
+            logs.log.exception("finishing meeting failed")
+            self.emit(ev.MEETING, state="error", path=str(store.folder), message=str(e), code=classify(e))
+
+    def finish_meeting(self, store, recovered=False):
+        s = self.settings
+        lines = store.lines()
+        transcript = store.transcript_text()
+        advise = s.advisor in ("study", "all")
+        if lines:
+            text = prompts.meeting_material(transcript, store.qa())
+            if len(text) > 600_000:  # very long meeting: summarize parts, then the parts
+                parts = [text[i:i + 400_000] for i in range(0, len(text), 400_000)]
+                text = "\n\n".join(self.assistant.provider.ask(
+                    prompts.summary_prompt(self.meeting_skill("meeting-summary"), s.answer_language), p,
+                    max_tokens=6000)[0] for p in parts)
+            raw, usage = self.assistant.provider.ask(
+                prompts.summary_prompt(self.meeting_skill("meeting-summary"), s.answer_language), text,
+                max_tokens=8000, advise=advise)
+            self.assistant.usage.add(usage)
+            first, _, body = raw.strip().partition("\n")
+            title = first.removeprefix("TITLE:").strip(" *#") if first.upper().startswith("TITLE:") else "Meeting"
+            body = body.strip() if first.upper().startswith("TITLE:") else raw.strip()
+        else:
+            title, body = "Meeting (no speech)", "_No speech was recorded._"
+        stats = speaking_stats([(x["speaker"], x["start"], x.get("end", x["start"]), x["text"]) for x in lines]) \
+            if s.speaking_coach else {}
+        meta = store.meta()
+        lang = meta.get("lang", "en")
+        summary_md = (f"---\ntitle: \"{title}\"\ndate: {meta['started'][:10]}\nstarted: {meta['started']}\n"
+                      f"tags: [meeting]\n---\n\n# {title}\n\n{body}\n")
+        if stats:
+            summary_md += "\n" + stats_markdown(stats, lang)
+        summary_md += "\n---\n[Transcript](transcript.md)" + (" · [Audio](audio.m4a)" if s.save_audio else "") + "\n"
+        follow_up = None
+        if s.follow_up and lines:
+            follow_up, _ = self.assistant.provider.ask(
+                prompts.follow_up_prompt(self.meeting_skill("follow-up"), s.answer_language), summary_md,
+                max_tokens=3000)
+        if s.save_audio:
+            from imageio_ffmpeg import get_ffmpeg_exe
+            store.encode_audio(get_ffmpeg_exe())
+        else:
+            store.discard_audio()
+        folder = store.finish(title, summary_md, follow_up, stats)
+        self.emit(ev.MEETING, state="saved", path=str(folder), title=title, stats=stats, recovered=recovered,
+                  summary=str(folder / "summary.md"))
+        self._build_system()  # past meetings now include this one
+        self.emit(ev.MEETINGS, meetings=list_meetings(s.meetings_folder))
+        return folder
+
+    def recover_meetings(self):
+        """Meetings left unfinished by a quit or crash are summarized now (once per engine start)."""
+        if self.recovered:
+            return
+        self.recovered = True
+        for store in unfinished_meetings(self.settings.meetings_folder):
+            threading.Thread(target=self._finish_safely, args=(store, True), daemon=True).start()
+
+    def meetings(self):
+        return list_meetings(self.settings.meetings_folder)
+
+    def meeting_test_feed(self, feeds):
+        """Tests: play WAV files {"me"|"others": path} into the recorder as if they came from the devices."""
+        audio = {who: read_wav(path) for who, path in feeds.items()}
+        n = max(len(a) for a in audio.values())
+        for i in range(0, n + 16000, 1600):  # 0.1 s steps, plus a second of silence at the end
+            for who, a in audio.items():
+                chunk = a[i:i + 1600]
+                chunk = chunk if len(chunk) == 1600 else np.zeros(1600, np.float32)
+                (self.meeting.feed_me if who == "me" else self.meeting.feed_others)(chunk)
+
+    def _answered_during_meeting(self, question, answer):
+        store = self.meeting.store
+        if store is not None:
+            store.append_qa(question, answer)
+
     def warm_up_stt(self):
         self.emit(ev.STATUS, state=ev.LOADING, text="Loading speech model…")
         self.assistant.stt.warm_up()
@@ -209,4 +343,7 @@ class Engine:
         self.assistant.conversation.cancel()
 
     def stop(self):
+        # the meeting stays marked "recording" on disk and is finished on the next launch
+        if self.meeting.active:
+            self.meeting.stop()
         self.live.stop()

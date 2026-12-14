@@ -68,3 +68,18 @@
 .notice-title { font-weight: 600; font-size: 13.5px; }
 .notice-hint { font-size: 12.5px; color: var(--dim); line-height: 1.4; }
 .notice .btn { flex: none; }
+.record-btn { height: 48px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-radius: var(--r-lg);
+  background: var(--card); border: 1px solid var(--line-soft); color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.record-btn:hover:not(:disabled) { background: var(--card-2); }
+.record-btn:disabled { color: var(--faint); }
+.record-btn.on { border-color: rgba(229, 72, 77, 0.6); background: var(--red-soft); }
+.rec-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); animation: pulse 0.9s ease-in-out infinite alternate; }
+.transcript { background: var(--card); border: 1px solid var(--line-soft); border-radius: var(--r-lg); flex: none; }
+.transcript-head { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 8px 14px 4px; color: var(--faint); }
+.transcript-head .eyebrow { margin: 0; }
+.transcript-body { max-height: 150px; overflow-y: auto; padding: 2px 14px 10px; font-size: 13px; line-height: 1.45; }
+.tline { margin: 4px 0; }
+.tline.me { color: var(--accent); }
+.tmeta { display: block; font-size: 10.5px; color: var(--faint); letter-spacing: 0.02em; }
+.notice.saved { border-color: rgba(62, 207, 142, 0.35); }
+.notice-icon.ok { color: var(--green); }

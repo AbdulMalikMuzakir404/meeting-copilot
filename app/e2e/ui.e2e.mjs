@@ -250,7 +250,7 @@ await test("auth error notice can be dismissed", async () => {
   expect(await page.locator(".notice").count() === 0, "dismissed");
 });
 await test("missing permission: banner → permissions page → grant / open settings → back", async () => {
-  await page.evaluate(() => { window.__perms = { screen: false, input: false, needed: true }; });
+  await page.evaluate(() => { window.__perms = { screen: false, input: false, microphone: true, needed: true }; });
   await focusWindow();
   await page.locator(".notice.banner").waitFor();
   await shot("overlay-permission-banner");
@@ -264,9 +264,9 @@ await test("missing permission: banner → permissions page → grant / open set
   await page.waitForTimeout(100);
   expect((await calls("open_privacy_settings"))[0]?.args.kind === "screen", "opens the Screen Recording pane");
   expect((await calls("request_permission"))[0]?.args.kind === "input", "asks for Input Monitoring");
-  await page.evaluate(() => { window.__perms = { screen: true, input: true, needed: true }; });
+  await page.evaluate(() => { window.__perms = { screen: true, input: true, microphone: true, needed: true }; });
   await page.getByRole("button", { name: "Check again" }).click();
-  await page.locator(".badge.ok", { hasText: "Allowed" }).nth(1).waitFor();
+  await page.locator(".badge.ok", { hasText: "Allowed" }).nth(2).waitFor();
   await page.getByRole("button", { name: "Restart app" }).click();
   expect((await calls("restart_app")).length === 1, "restart command");
   await page.getByRole("button", { name: "Finish" }).click();
@@ -333,8 +333,8 @@ await test("AI step: Next waits for a passing test; a failure is explained", asy
 });
 await test("permissions step shows both permissions", async () => {
   await fresh.locator("h1", { hasText: "Allow access" }).waitFor();
-  expect(await fresh.locator(".ob-perm").count() === 2, "two rows");
-  expect(await fresh.locator(".ob-perm .badge.ok").count() === 2, "granted badges");
+  expect(await fresh.locator(".ob-perm").count() === 3, "microphone, screen, input");
+  expect(await fresh.locator(".ob-perm .badge.ok").count() === 3, "granted badges");
   await fresh.screenshot({ path: path.join(SHOTS, "onboarding-3-permissions.png") });
   await fresh.getByRole("button", { name: "Next" }).click();
 });
@@ -542,7 +542,7 @@ await test("a less important warning does not hide the keychain problem", async 
 
 await test("the keychain warning from a configure survives that same apply", async () => {
   await page.evaluate(() => {  // the engine answers configure with a keychain warning while the UI is still applying
-    const inv = window.__TAURI_INTERNALS__.invoke;
+    const inv = window.__originalInvoke = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
       const r = await inv(cmd, args);
       if (cmd === "engine_send" && JSON.parse(args.line).cmd === "configure")
@@ -554,6 +554,7 @@ await test("the keychain warning from a configure survives that same apply", asy
   await page.waitForTimeout(300);
   expect(await page.locator(".notice", { hasText: "Your API key could not be read" }).count() === 1, "still shown");
   await page.locator(".notice .icon-btn").click();
+  await page.evaluate(() => { window.__TAURI_INTERNALS__.invoke = window.__originalInvoke; });  // later tests: no keychain error
 });
 
 await test("Skills: built-in and own skills listed, switchable; folder opens", async () => {
@@ -584,6 +585,74 @@ await test("AI model: Fable listed, advisor setting explains API-key need", asyn
   await page.keyboard.press("Escape");
   await shot("settings-ai-advisor");
   await page.getByRole("button", { name: "Close" }).click();
+});
+
+console.log("Meetings");
+await test("Record → timer, consent reminder, live transcript; Stop → saving → saved notice", async () => {
+  await emit({ event: "status", state: "ready", text: "Ready" });
+  await reset();
+  await page.getByRole("button", { name: "Record" }).click();
+  expect((await sent("meeting_start")).length === 1, "meeting_start sent");
+  await emit({ event: "meeting", state: "recording", path: "/m/2026-12-15 10.00 – Meeting", started: "2026-12-15T10:00:00" });
+  await page.locator(".record-btn.on .rec-dot").waitFor();
+  await page.locator(".statusbar", { hasText: "let the participants know" }).waitFor();
+  await page.locator(".transcript", { hasText: "Listening" }).waitFor();
+  await emit({ event: "transcript", speaker: "others", start: 3.2, text: "Kapan rilis versi barunya?" });
+  await emit({ event: "transcript", speaker: "me", start: 6.0, text: "Rencananya hari Jumat." });
+  await page.locator(".tline.me", { hasText: "Rencananya hari Jumat." }).waitFor();
+  expect((await page.locator(".tline.others .tmeta").textContent()).includes("00:03 · Others"), "time + speaker");
+  await shot("overlay-recording-meeting");
+  await reset();
+  await page.locator(".record-btn.on").click();
+  expect((await sent("meeting_stop")).length === 1, "meeting_stop sent");
+  await emit({ event: "meeting", state: "finalizing", path: "/m/x" });
+  await page.locator(".record-btn", { hasText: "Saving" }).waitFor();
+  await emit({ event: "meeting", state: "saved", path: "/m/2026-12-15 10.00 – Jadwal rilis", title: "Jadwal rilis",
+    summary: "/m/2026-12-15 10.00 – Jadwal rilis/summary.md",
+    stats: { my_share: 0.35, my_minutes: 4, others_minutes: 7.4, words_per_minute: 142, fillers: {}, longest_turn_seconds: 48 } });
+  await page.locator(".notice.saved", { hasText: "Saved: Jadwal rilis" }).waitFor();
+  expect((await page.locator(".notice.saved").textContent()).includes("You talked 35% · 142 words/min"), "coach line");
+  await shot("overlay-meeting-saved");
+  await reset();
+  await page.getByRole("button", { name: "Open summary" }).click();
+  expect((await calls("open_meeting"))[0]?.args.path.endsWith("summary.md"), "opens the summary");
+  await page.locator(".notice.saved .icon-btn").click();
+  expect(await page.locator(".transcript").count() === 0 && await page.locator(".record-btn", { hasText: "Record" }).count() === 1, "idle again");
+});
+await test("Settings → Meetings: switches, folder, history", async () => {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await reset();
+  await page.locator(".nav", { hasText: "Meetings" }).click();
+  await page.waitForTimeout(100);
+  expect((await sent("meetings_list")).length === 1, "asks for the history");
+  await emit({ event: "meetings", meetings: [{ title: "Jadwal rilis", started: "2026-12-15T10:00:00", duration: 1830,
+    path: "/m/a", summary: "/m/a/summary.md", status: "saved" }] });
+  await page.locator(".skill-list li", { hasText: "Jadwal rilis" }).waitFor();
+  expect((await page.locator(".skill-list li").textContent()).includes("2026-12-15 10:00 · 30:30"), "date + duration");
+  await shot("settings-meetings");
+  await page.getByRole("switch", { name: "Live transcript" }).click();
+  await page.getByRole("switch", { name: "Speaking coach" }).click();
+  await page.getByRole("button", { name: "Choose folder" }).click();
+  await reset();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.waitForTimeout(150);
+  const conf = (await sent("configure")).at(-1).settings;
+  expect(conf.live_transcript === false && conf.speaking_coach === false && conf.meetings_folder === "/tmp/notes-vault", JSON.stringify(conf));
+  await page.getByRole("button", { name: "Close" }).click();
+});
+await test("with Live transcript off, recording shows no transcript", async () => {
+  await emit({ event: "meeting", state: "recording", path: "/m/b", started: "2026-12-15T11:00:00" });
+  await page.locator(".record-btn.on").waitFor();
+  await emit({ event: "transcript", speaker: "others", start: 1, text: "hello" });
+  await page.waitForTimeout(100);
+  expect(await page.locator(".transcript").count() === 0, "hidden");
+  await emit({ event: "meeting", state: "saved", path: "/m/b", title: "B", summary: "/m/b/summary.md", stats: {} });
+  await page.locator(".notice.saved .icon-btn").click();
+});
+await test("a microphone problem is explained", async () => {
+  await emit({ event: "warning", code: "microphone", message: "The microphone is silent" });
+  await page.locator(".notice", { hasText: "Your microphone is not being recorded" }).waitFor();
+  await page.locator(".notice .icon-btn").click();
 });
 
 await test("no console errors", async () => {

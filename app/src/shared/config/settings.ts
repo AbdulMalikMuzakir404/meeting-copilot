@@ -12,6 +12,12 @@ export type AppSettings = {
   claude_path: string;
   disabled_skills: string[];
   advisor: "off" | "study" | "all";
+  meetings_folder: string;
+  save_audio: boolean;
+  live_transcript: boolean;
+  meeting_memory: boolean;
+  follow_up: boolean;
+  speaking_coach: boolean;
   hold_key: number;
   shot_key: number;
   ui_language: "en" | "id";
@@ -35,6 +41,12 @@ export const DEFAULTS: AppSettings = {
   claude_path: "",
   disabled_skills: [],
   advisor: "study",
+  meetings_folder: "",  // empty = the engine's default (~/Documents/Meeting Copilot)
+  save_audio: true,
+  live_transcript: true,
+  meeting_memory: true,
+  follow_up: true,
+  speaking_coach: true,
   hold_key: 61,
   shot_key: 54,
   ui_language: "en",

@@ -12,7 +12,7 @@ export const STUB = (settings) => {
   window.__calls = [];
   window.__handlers = {};
   window.__pick = { files: ["/tmp/a/slide.png", "/tmp/a/demo.mov"], folders: ["/tmp/notes-vault"] };
-  window.__perms = { screen: true, input: true, needed: true };
+  window.__perms = { screen: true, input: true, microphone: true, needed: true };
   Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.__clip = text; } } });
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
   window.__TAURI_INTERNALS__ = {
@@ -25,7 +25,12 @@ export const STUB = (settings) => {
       if (cmd === "engine_send" && window.__engineDown) throw "engine not running";
       if (cmd === "plugin:store|load") return 1;
       if (cmd === "plugin:store|get") return [settings, true];
-      if (cmd === "plugin:event|listen") { window.__handlers[args.event] = cbs[args.handler]; return n++; }
+      if (cmd === "plugin:event|listen") {  // like Tauri: every listener of an event gets it
+        const list = (window.__listeners ??= {})[args.event] ??= [];
+        list.push(cbs[args.handler]);
+        window.__handlers[args.event] = (e) => list.forEach((h) => h(e));
+        return n++;
+      }
       if (cmd === "pick_paths") return args.directory ? window.__pick.folders : window.__pick.files;
       if (cmd === "capture_screen") return "/tmp/shot.png";
       if (cmd === "secret_status") return false;

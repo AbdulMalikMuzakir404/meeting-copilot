@@ -6,6 +6,10 @@ import type { AppSettings } from "../../shared/config";
 import type { ErrorAction } from "../../shared/errors";
 import type { Attachments } from "../../state/useAttachments";
 import type { EngineSession } from "../../state/useEngineSession";
+import type { Meeting } from "../../state/useMeeting";
+import { MeetingNotice } from "./MeetingNotice";
+import { RecordButton } from "./RecordButton";
+import { TranscriptDrawer } from "./TranscriptDrawer";
 import { ActionBar } from "./ActionBar";
 import { AttachmentChips } from "./AttachmentChips";
 import { Composer } from "./Composer";
@@ -15,11 +19,11 @@ import { TopBar } from "./TopBar";
 import "./overlay.css";
 
 type Props = {
-  settings: AppSettings; session: EngineSession; attachments: Attachments; permissionsMissing: boolean;
+  settings: AppSettings; session: EngineSession; attachments: Attachments; permissionsMissing: boolean; meeting: Meeting;
   onOpenSettings: () => void; onAction: (a: ErrorAction) => void;
 };
 
-export default function Overlay({ settings, session, attachments, permissionsMissing, onOpenSettings, onAction }: Props) {
+export default function Overlay({ settings, session, attachments, permissionsMissing, meeting, onOpenSettings, onAction }: Props) {
   const lang = settings.ui_language;
   const busy = session.status.state === "processing";
   const u = session.usage;
@@ -40,6 +44,8 @@ export default function Overlay({ settings, session, attachments, permissionsMis
       <TopBar settings={settings} status={session.status} onOpenSettings={onOpenSettings} />
       {permissionsMissing && <PermissionBanner lang={lang} onFix={() => onAction("permissions")} />}
       <QaCards lang={lang} asked={session.asked} answer={session.answer} busy={busy} />
+      {settings.live_transcript && meeting.state === "recording" && <TranscriptDrawer lang={lang} lines={meeting.lines} />}
+      {meeting.result && <MeetingNotice lang={lang} result={meeting.result} onDismiss={meeting.dismiss} />}
       {session.notice?.code && (
         <NoticeCard lang={lang} notice={session.notice} onAction={onAction} onDismiss={session.dismissNotice} />
       )}
@@ -48,10 +54,12 @@ export default function Overlay({ settings, session, attachments, permissionsMis
       <Composer lang={lang} busy={busy} hasAttachments={attachments.files.length > 0 || !!session.shot}
                 onSubmit={submit} onPick={async () => attachments.add(await pickPaths(false))} onPasteImage={attachments.paste} />
       <ActionBar lang={lang} state={session.status.state} holdKey={settings.hold_key} shotKey={settings.shot_key}
-                 onCapture={session.takeShot} />
+                 onCapture={session.takeShot}
+                 record={<RecordButton lang={lang} meeting={meeting}
+                                       disabled={session.status.state !== "ready" && meeting.state === "idle"} />} />
       <footer className="statusbar">
-        {session.notice && !session.notice.code
-          ? <span className="warn">{session.notice.message}</span> : <span>{meter}</span>}
+        {meeting.state === "recording" && meeting.elapsed < 10 ? <span className="warn">{t(lang, "consentHint")}</span>
+          : session.notice && !session.notice.code ? <span className="warn">{session.notice.message}</span> : <span>{meter}</span>}
         <span>{t(lang, "clearHint")}</span>
       </footer>
     </div>

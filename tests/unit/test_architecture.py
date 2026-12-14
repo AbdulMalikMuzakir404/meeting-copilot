@@ -4,7 +4,7 @@ import ast
 from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parents[2] / "engine"
-LEAVES = {"knowledge", "ai", "speech", "attachments", "capture", "skills"}
+LEAVES = {"knowledge", "ai", "speech", "attachments", "capture", "skills", "meeting"}
 SHARED = {"config", "events", "errors", "logs"}
 
 
