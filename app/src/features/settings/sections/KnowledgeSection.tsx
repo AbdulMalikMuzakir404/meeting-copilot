@@ -1,4 +1,4 @@
-import { RefreshCw, X } from "lucide-react";
+import { Play, RefreshCw, X } from "lucide-react";
 import { pickPaths } from "../../../services/native";
 import { t } from "../../../shared/i18n";
 import { baseName, dirName, fileKind } from "../../../shared/config";
@@ -41,7 +41,7 @@ export function KnowledgeSection({ lang, s, set, update, tokens, saving, onStudy
       <div className="kn-footer">
         <span className="muted">{tokens ? t(lang, "studied", { n: tokens.toLocaleString() }) : t(lang, "notStudied")}</span>
         <button className="btn ghost sm" disabled={!s.knowledge.length || saving} onClick={onStudyAgain}>
-          <RefreshCw size={13} /> {t(lang, "studyAgain")}
+          {tokens ? <><RefreshCw size={13} /> {t(lang, "studyAgain")}</> : <><Play size={13} /> {t(lang, "startStudy")}</>}
         </button>
       </div>
       <Field title={t(lang, "answerFrom")} desc={t(lang, "answerFromDesc")}>

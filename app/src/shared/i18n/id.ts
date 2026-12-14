@@ -84,6 +84,7 @@ export const id: Record<Key, string> = {
   studied: "~{n} token dipelajari",
   notStudied: "Belum dipelajari",
   studyAgain: "Pelajari ulang",
+  startStudy: "Mulai pelajari",
   answerFrom: "Jawab dari",
   fullMaterial: "Materi lengkap",
   notesOnly: "Catatan belajar saja",

@@ -84,6 +84,7 @@ export const en = {
   studied: "~{n} tokens studied",
   notStudied: "Not studied yet",
   studyAgain: "Study again",
+  startStudy: "Start studying",
   answerFrom: "Answer from",
   fullMaterial: "Full material",
   notesOnly: "Study notes only",

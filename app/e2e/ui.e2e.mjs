@@ -203,6 +203,8 @@ await test("Knowledge: Add folder uses the standalone picker and lists the folde
   expect(pc.length === 1 && pc[0].args.directory === true, JSON.stringify(pc));
   await page.locator(".file-list li", { hasText: "notes-vault" }).waitFor();
   await shot("settings-knowledge-added");
+  await emit({ event: "knowledge", files: 1, tokens: 1234 });
+  await page.getByRole("button", { name: "Study again" }).waitFor();  // once studied, the button says "again"
   await page.getByRole("button", { name: "Discard" }).click();
 });
 await test("Shortcuts: Record key captures Left Option", async () => {
@@ -342,6 +344,7 @@ await test("knowledge step: Add files lists them; Next starts studying", async (
   await fresh.evaluate(() => window.__handlers["tauri://drag-drop"]({ event: "tauri://drag-drop", id: 2,
     payload: { paths: ["/tmp/b/notes.md"], position: { x: 1, y: 1 } } }));
   await fresh.locator(".file-name", { hasText: "notes.md" }).waitFor();
+  expect(await fresh.getByRole("button", { name: "Start studying" }).count() === 1, "not studied yet → Start studying");
   await fresh.screenshot({ path: path.join(SHOTS, "onboarding-4-knowledge.png") });
   await fresh.getByRole("button", { name: "Next" }).click();
   await fresh.waitForTimeout(150);
