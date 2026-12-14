@@ -51,10 +51,13 @@ class _Session:
             if not self.accepting:
                 return
             try:
+                chunk = np.asarray(chunk, np.float32)
+                if self._ahead(who, chunk):
+                    return
                 gap = self._behind(who, len(chunk))
                 if gap:
                     self._take(who, np.zeros(gap, np.float32), write)
-                self._take(who, np.asarray(chunk, np.float32), write)
+                self._take(who, chunk, write)
             except Exception as e:  # e.g. the folder was moved or the disk is full: keep the capture alive
                 if not self.write_warned:
                     self.write_warned = True
@@ -64,12 +67,23 @@ class _Session:
             self._check_mic_signal(chunk)
 
     def _behind(self, who, n):
-        """Samples of silence to insert so this stream's clock keeps up with the wall clock."""
+        """Samples of silence to insert so this stream's clock keeps up with the wall clock: the late start of the
+        microphone, or a real gap (capture restarted). Short reader stalls are not padded (their audio is still
+        coming from the pipe)."""
         if not self.realtime:
             return 0
         expected = int((time.monotonic() - self.t0) * SR) - n
         behind = expected - self.samples[who]
-        return min(behind, 600 * SR) if behind > SR // 2 else 0
+        threshold = SR // 4 if self.samples[who] == 0 else 2 * SR
+        return min(behind, 600 * SR) if behind > threshold else 0
+
+    def _ahead(self, who, chunk):
+        """True if this stream runs ahead of the wall clock and the chunk is silence: skip it to realign
+        (silence carries nothing; speech is never dropped)."""
+        if not self.realtime:
+            return False
+        ahead = self.samples[who] - int((time.monotonic() - self.t0) * SR)
+        return ahead > SR // 2 and float(np.sqrt(np.mean(np.square(chunk)))) < 0.004
 
     def _take(self, who, audio, write):
         if who == "others":
@@ -127,7 +141,7 @@ class _Session:
         now = time.monotonic()
         with self.lock:
             if (not self.accepting or self.mic is None or self.last_mic is None or now - self.last_mic < MIC_STALL_S
-                    or now - self.mic_restarted < 30 or self.mic_restarts >= 3):
+                    or now - self.mic_restarted < 30 or self.mic_restarts > 3):
                 return
             self.mic_restarted, self.mic_restarts = now, self.mic_restarts + 1
             old, self.mic = self.mic, None
@@ -135,7 +149,7 @@ class _Session:
             old.stop()
         except Exception:
             pass
-        if self.mic_restarts >= 3:
+        if self.mic_restarts > 3:  # three restarts did not help
             self.emit(ev.WARNING, code="microphone", message="The microphone keeps stopping; recording continues "
                                                              "without your voice.")
             return
@@ -233,9 +247,10 @@ class _Session:
 class MeetingRecorder:
     """At most one live recording; finished recordings are handed over (`detach`) to be summarized."""
 
-    def __init__(self, emit, transcribe, make_mic):
-        """transcribe(audio) -> text (shared speech-to-text); make_mic(on_audio, on_error) -> a running capture."""
-        self.emit, self.transcribe, self.make_mic = emit, transcribe, make_mic
+    def __init__(self, emit, transcribe, make_mic, realtime=True):
+        """transcribe(audio) -> text (shared speech-to-text); make_mic(on_audio, on_error) -> a running capture.
+        realtime=False: audio is fed from files faster than real time (tests), so no wall-clock alignment."""
+        self.emit, self.transcribe, self.make_mic, self.realtime = emit, transcribe, make_mic, realtime
         self.session = None
         self._lock = threading.Lock()
 
@@ -255,7 +270,7 @@ class MeetingRecorder:
             store = MeetingStore.create(root, lang=lang)
             # the switches that apply to THIS meeting, also when it is finished after a restart
             store.write_meta(save_audio=save_audio, live=live, **(extras or {}))
-            self.session = _Session(store, self.emit, self.transcribe, live)
+            self.session = _Session(store, self.emit, self.transcribe, live, realtime=self.realtime)
         self.session.start_mic(self.make_mic)
         self.emit(ev.MEETING, state="recording", path=str(store.folder), started=store.meta()["started"])
         return store
@@ -301,8 +316,10 @@ def retranscribe(store, transcribe, emit=lambda *a, **k: None):
     The existing transcript is only replaced when this succeeded; if speech-to-text fails (offline, bad key)
     an error is raised and the meeting stays unfinished, to be tried again next time."""
     paths = {who: store.folder / f"{who}.pcm" for who in ("me", "others")}
-    audio = {who: np.memmap(p, dtype=np.float32, mode="r") if p.exists() and p.stat().st_size else
-             np.zeros(0, np.float32) for who, p in paths.items()}
+    def track(p):  # a file cut mid-sample (e.g. the disk filled up) is read up to its last whole sample
+        n = p.stat().st_size // 4 if p.exists() else 0
+        return np.memmap(p, dtype=np.float32, mode="r", shape=(n,)) if n else np.zeros(0, np.float32)
+    audio = {who: track(p) for who, p in paths.items()}
     if not any(len(a) for a in audio.values()):
         return False
     lines = []
@@ -316,8 +333,12 @@ def retranscribe(store, transcribe, emit=lambda *a, **k: None):
                 session.feed(who, np.asarray(chunk, np.float32), write=False)
     session.stop()
     if session.stt_failures:
-        raise RuntimeError(f"Speech-to-text failed on {session.stt_failures} parts of the recording; "
-                           "the meeting will be finished next time the app starts.")
+        attempts = store.meta().get("recover_attempts", 0) + 1
+        store.write_meta(recover_attempts=attempts)
+        if attempts < 2:  # maybe offline right now: keep everything and try again on the next launch
+            raise RuntimeError(f"Speech-to-text failed on {session.stt_failures} parts of the recording; "
+                               "the meeting will be finished next time the app starts.")
+        return False  # still failing: keep the live transcript saved during the meeting and summarize that
     store.reset_lines()
     for who, start, end, text in sorted(lines, key=lambda x: x[1]):
         store.append_line(who, start, text, end)

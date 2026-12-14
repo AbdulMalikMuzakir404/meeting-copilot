@@ -65,7 +65,8 @@ class Engine:
         # tests feed audio files instead of real devices (see meeting_test_feed)
         testing = os.environ.get("MEETING_COPILOT_TEST") == "1"
         self.meeting = MeetingRecorder(emit, self.assistant.transcribe,
-                                       (lambda on_audio, on_error: None) if testing else make_microphone)
+                                       (lambda on_audio, on_error: None) if testing else make_microphone,
+                                       realtime=not testing)
         self.live.also_audio = self.meeting.feed_others
         self.assistant.on_answered = self._answered_during_meeting
         self.recovered = False
@@ -239,33 +240,42 @@ class Engine:
         if session is None:
             self.emit(ev.MEETING, state="idle")  # nothing was recording (e.g. after an engine restart)
             return None
+        with self._finishing_lock:  # counted before the thread starts: a status request right now says so
+            self._finishing += 1
         self.emit(ev.MEETING, state="finalizing", path=str(session.store.folder))
 
         def finish():
-            with self._finishing_lock:
-                self._finishing += 1
-            try:
-                session.stop()
-                session.store.write_meta(transcript_complete=True)  # a later failure won't re-transcribe
-                self._finish_safely(session.store)
-            finally:
-                with self._finishing_lock:
-                    self._finishing -= 1
+            self._finish_safely(session.store, stop=session)
         threading.Thread(target=finish, daemon=True).start()
         return session.store
 
     def meeting_status(self):
         self.emit(ev.MEETING, **self.meeting.status(self._finishing))
 
-    def _finish_safely(self, store, recovered=False):
+    def _finish_safely(self, store, recovered=False, stop=None):
+        """stop: the recording session to complete first (after Stop). The finishing count drops just before
+        the final saved/error event, so a status request can never report "finalizing" after it."""
+        settled = []
+
+        def settle():
+            if stop is not None and not settled:
+                settled.append(1)
+                with self._finishing_lock:
+                    self._finishing -= 1
         try:
-            self.finish_meeting(store, recovered)
+            if stop is not None:
+                stop.stop()
+                store.write_meta(transcript_complete=True)  # a later failure won't re-transcribe
+            self.finish_meeting(store, recovered, before_saved=settle)
         except Exception as e:
             logs.log.exception("finishing meeting failed")
+            settle()
             self.emit(ev.MEETING, state="error", path=str(store.folder), message=str(e), code=classify(e),
                       recovered=recovered)
+        finally:
+            settle()
 
-    def finish_meeting(self, store, recovered=False):
+    def finish_meeting(self, store, recovered=False, before_saved=None):
         s = self.settings
         meta = store.meta()
         on = lambda key: meta.get(key, getattr(s, key))  # the switches as they were when recording started
@@ -311,9 +321,10 @@ class Engine:
         else:
             store.discard_audio()
         folder = store.finish(title, summary_md, follow_up, stats)
+        self._build_system()  # past meetings now include this one
+        before_saved and before_saved()
         self.emit(ev.MEETING, state="saved", path=str(folder), title=title, stats=stats, recovered=recovered,
                   summary=str(folder / "summary.md"))
-        self._build_system()  # past meetings now include this one
         self.emit(ev.MEETINGS, meetings=list_meetings(s.meetings_folder))
         return folder
 

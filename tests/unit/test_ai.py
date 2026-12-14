@@ -51,6 +51,11 @@ def test_anthropic_advisor_request_shape_and_pairing(monkeypatch):
     class Stream:
         text_stream = iter(["ok"])
 
+        def __iter__(self):  # raw events (the advisor path): consult result, then the answer
+            ev = lambda **k: type("E", (), k)()
+            return iter([ev(type="content_block_start", content_block=ev(type="advisor_tool_result")),
+                         ev(type="content_block_delta", delta=ev(text="ok"))])
+
         def __enter__(self): return self
         def __exit__(self, *a): return False
 
@@ -68,7 +73,9 @@ def test_anthropic_advisor_request_shape_and_pairing(monkeypatch):
                 return Stream()
     p = mod.AnthropicProvider("sk-test", "claude-sonnet-5-5", "low")
     p.client = type("C", (), {"beta": Beta, "messages": Beta.messages})()
-    text, _ = p.ask("sys", "question", advise=True)
+    deltas = []
+    text, _ = p.ask("sys", "question", advise=True, on_delta=deltas.append)
+    assert deltas == ["ok"], "streams after the consult, not at the end"
     assert text == "ok" and mod.ADVISOR_BETA in sent["betas"]
     assert sent["tools"] == [{"type": "advisor_20260301", "name": "advisor", "model": "claude-fable-5-2", "max_uses": 1}]
     assert "consult the advisor" in sent["messages"][0]["content"][-1]["text"]

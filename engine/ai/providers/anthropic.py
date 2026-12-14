@@ -34,6 +34,20 @@ class AnthropicProvider:
         self.model, self.effort = model or "claude-opus-5-5", effort or None
         self.advisor = advisor_for(self.model)
 
+    @staticmethod
+    def _stream_after_consult(stream, on_delta, streamed):
+        """Text written before the advisor's result is planning: hold it back; stream what follows live."""
+        consulted = False
+        for event in stream:
+            kind = getattr(event, "type", "")
+            if kind == "content_block_start" and getattr(event.content_block, "type", "") == "advisor_tool_result":
+                consulted = True
+            elif kind == "content_block_delta" and consulted and on_delta:
+                text = getattr(event.delta, "text", None)
+                if text:
+                    streamed[0] = True
+                    on_delta(text)
+
     def ask(self, system, user, images=None, on_delta=None, max_tokens=16000, advise=False):
         """advise=True lets the model consult the advisor (slower; used for studying and meeting summaries)."""
         advise = advise and self.advisor is not None
@@ -59,12 +73,14 @@ class AnthropicProvider:
             params["tools"] = [{"type": "advisor_20260301", "name": "advisor", "model": self.advisor, "max_uses": 1}]
         stream_cm = (self.client.beta.messages.stream(betas=betas, **extra, **params) if betas
                      else self.client.messages.stream(**params))
-        stream_live = on_delta if not advise else None  # with the advisor, only the text after the consult counts
-        msg, earlier = None, []
+        msg, earlier, streamed = None, [], [False]
         for _ in range(4):  # a server-side tool (the advisor) may pause the turn: continue it
             with stream_cm as stream:
-                for text in stream.text_stream:
-                    stream_live and stream_live(text)
+                if advise:
+                    self._stream_after_consult(stream, on_delta, streamed)
+                else:
+                    for text in stream.text_stream:
+                        on_delta and on_delta(text)
                 msg = stream.get_final_message()
             if msg.stop_reason != "pause_turn":
                 break
@@ -82,8 +98,8 @@ class AnthropicProvider:
         if consulted:  # anything written before consulting the advisor is planning, not the answer
             blocks = blocks[consulted[-1] + 1:]
         text = "".join(b.text for b in blocks if b.type == "text").strip()
-        if advise and on_delta and text:
-            on_delta(text)
+        if advise and on_delta and text and not streamed[0]:
+            on_delta(text)  # the model answered without consulting: deliver it now
         u = msg.usage
         all_usage = earlier + [u]  # every continuation is billed
         usage = Usage(sum(x.input_tokens for x in all_usage), sum(x.output_tokens for x in all_usage),

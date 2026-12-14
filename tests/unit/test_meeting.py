@@ -101,7 +101,7 @@ def feed(fn, *parts):
 
 def test_recorder_transcribes_both_sides_and_drops_echo(tmp_path):
     events = []
-    rec = MeetingRecorder(lambda e, **f: events.append((e, f)), fake_transcribe, lambda a, e: None)
+    rec = MeetingRecorder(lambda e, **f: events.append((e, f)), fake_transcribe, lambda a, e: None, realtime=False)
     store = rec.start(tmp_path, lang="id")
     # they speak (system audio), and the same words leak into my microphone at the same time
     feed(rec.feed_others, silence(0.5), tone(2, 0.2), silence(3))
@@ -116,7 +116,7 @@ def test_recorder_transcribes_both_sides_and_drops_echo(tmp_path):
 
 def test_silent_microphone_is_reported(tmp_path):
     events = []
-    rec = MeetingRecorder(lambda e, **f: events.append((e, f)), fake_transcribe, lambda a, e: None)
+    rec = MeetingRecorder(lambda e, **f: events.append((e, f)), fake_transcribe, lambda a, e: None, realtime=False)
     rec.start(tmp_path)
     feed(rec.feed_me, np.zeros(4 * SR, np.float32))
     rec.stop()
@@ -137,6 +137,7 @@ class SummaryAI:
 
 def recorded_engine(tmp_path, **settings):
     eng = Engine(lambda e, **f: eng_events.append((e, f)))
+    eng.meeting.realtime = False  # these tests feed audio faster than real time
     eng_events = []
     eng.events = eng_events
     eng.settings = Settings(meetings_folder=str(tmp_path / "meetings"), **settings)
@@ -261,12 +262,12 @@ def test_microphone_gives_up_after_repeated_stalls_and_never_restarts_after_stop
     for _ in range(5):
         s.last_mic, s.mic_restarted = 0, 0             # stalled
         s._watch_mic()
-    assert len(started) == 3 and any("keeps stopping" in f.get("message", "") for e, f in events)
+    assert len(started) == 4 and any("keeps stopping" in f.get("message", "") for e, f in events)  # 1 + 3 restarts
     s.abandon()
     s.mic_restarts, s.last_mic, s.mic_restarted = 0, 0, 0
     s.mic = Mic()
     s._watch_mic()                                     # after stop: nothing is started
-    assert len(started) == 3
+    assert len(started) == 4
 
 
 def test_stop_returns_at_once_and_a_new_meeting_can_start(tmp_path):
@@ -366,3 +367,49 @@ def test_stream_clocks_follow_the_wall_clock(tmp_path):
     s.feed("me", np.zeros(1600, np.float32))          # the microphone's first audio, 1.2 s late
     assert 1.0 * SR <= s.samples["me"] <= 1.4 * SR and s.samples["others"] == 1600
     s.abandon()
+
+
+
+def test_recovery_gives_up_retranscribing_after_two_attempts_and_keeps_the_live_transcript(tmp_path):
+    from engine.session.meeting import retranscribe
+    store = MeetingStore.create(tmp_path)
+    store.append_line("others", 1.0, "live line", 3.0)
+    store.append_audio("others", np.concatenate([silence(0.5), tone(2, 0.2), silence(1)]))
+    broken = lambda a: (_ for _ in ()).throw(ValueError("bad chunk"))
+    with pytest.raises(RuntimeError):
+        retranscribe(store, broken)                 # 1st launch: try again later
+    assert retranscribe(store, broken) is False     # 2nd launch: give up, keep what was saved live
+    assert [x["text"] for x in store.lines()] == ["live line"]
+
+
+def test_a_raw_audio_file_cut_mid_sample_is_still_read(tmp_path):
+    from engine.session.meeting import retranscribe
+    store = MeetingStore.create(tmp_path)
+    store.append_audio("others", np.concatenate([silence(0.5), tone(2, 0.2), silence(1)]))
+    with open(store.folder / "others.pcm", "ab") as f:
+        f.write(b"\x00\x01")                        # half a sample (disk filled up)
+    assert retranscribe(store, fake_transcribe) is True and store.lines()
+
+
+def test_a_stream_ahead_of_the_clock_drops_silence_but_never_speech(tmp_path):
+    from engine.session.meeting import _Session
+    s = _Session(MeetingStore.create(tmp_path), lambda *a, **k: None, fake_transcribe)
+    s.samples["others"] = 3 * SR                      # e.g. a backlog arrived after a stall
+    s.feed("others", np.zeros(1600, np.float32))
+    assert s.samples["others"] == 3 * SR              # silence skipped to realign
+    s.feed("others", tone(0.1, 0.3))
+    assert s.samples["others"] == 3 * SR + 1600       # speech kept
+    s.abandon()
+
+
+def test_finishing_failure_right_after_stop_reports_an_error_and_clears_finalizing(tmp_path):
+    events = []
+    eng = Engine(lambda e, **f: events.append((e, f)))
+    store = MeetingStore.create(tmp_path)
+
+    class Broken:
+        def stop(self):
+            raise OSError("folder moved")
+    eng._finishing = 1
+    eng._finish_safely(store, stop=Broken())
+    assert eng._finishing == 0 and [f["state"] for e, f in events if e == "meeting"] == ["error"]
