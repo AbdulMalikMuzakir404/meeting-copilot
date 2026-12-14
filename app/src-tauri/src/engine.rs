@@ -136,16 +136,23 @@ pub fn engine_send(state: State<EngineProcess>, line: String) -> Result<(), Stri
 
 /// `configure` gets the API keys from the keychain here, so they never pass through the web view.
 /// Any keys the web view put in the line are replaced.
-fn with_keys(line: &str, read: impl Fn(&str) -> Option<String>) -> String {
+fn with_keys(line: &str, read: impl Fn(&str) -> Result<Option<String>, String>) -> String {
     let Ok(mut msg) = serde_json::from_str::<serde_json::Value>(line) else { return line.to_string() };
     if msg.get("cmd").and_then(|c| c.as_str()) != Some("configure") {
         return line.to_string();
     }
-    let keys: serde_json::Map<String, serde_json::Value> = crate::secrets::NAMES
-        .iter()
-        .map(|n| (n.to_string(), read(n).unwrap_or_default().into()))
-        .collect();
+    let mut keys = serde_json::Map::new();
+    let mut errors = vec![];
+    for n in crate::secrets::NAMES {
+        match read(n) {
+            Ok(k) => { keys.insert(n.to_string(), k.unwrap_or_default().into()); }
+            Err(e) => errors.push(format!("{n}: {e}")),  // e.g. keychain locked or access denied: tell the user
+        }
+    }
     msg["keys"] = keys.into();
+    if !errors.is_empty() {
+        msg["keychain_error"] = errors.join("; ").into();
+    }
     msg.to_string()
 }
 
@@ -155,13 +162,16 @@ mod tests {
 
     #[test]
     fn configure_gets_keys_from_the_keychain_not_the_web_view() {
-        let read = |n: &str| (n == "anthropic").then(|| "sk-real".to_string());
+        let read = |n: &str| Ok((n == "anthropic").then(|| "sk-real".to_string()));
         let out: serde_json::Value =
             serde_json::from_str(&with_keys(r#"{"cmd":"configure","settings":{},"keys":{"anthropic":"fake"}}"#, read)).unwrap();
         assert_eq!(out["keys"]["anthropic"], "sk-real");
         assert_eq!(out["keys"]["openai"], "");
         assert_eq!(with_keys(r#"{"cmd":"ask","text":"hi"}"#, read), r#"{"cmd":"ask","text":"hi"}"#);
         assert_eq!(with_keys("not json", read), "not json");
+        let locked = |_: &str| Err::<Option<String>, String>("keychain locked".into());
+        let out: serde_json::Value = serde_json::from_str(&with_keys(r#"{"cmd":"configure"}"#, locked)).unwrap();
+        assert!(out["keychain_error"].as_str().unwrap().contains("keychain locked"));
     }
 
     #[test]

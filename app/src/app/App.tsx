@@ -54,10 +54,10 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [view, clearAll]);
 
-  const onSave = async (s: AppSettings, relearn = false) => {
+  const onSave = async (s: AppSettings, relearn = false, learn?: boolean) => {
     setSettings(s);
     await saveSettings(s);
-    await apply(s, relearn);
+    await apply(s, relearn, learn);
   };
   const copyDiagnostics = async () => { await navigator.clipboard.writeText(await buildDiagnostics(settings, engineLog)); };
   const onAction = (a: ErrorAction) => {

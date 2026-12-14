@@ -41,34 +41,33 @@ def _merge_learn(new, older):
 
 @command("configure", background=True)  # in order with learn/answers: never swaps settings mid-study
 def configure(engine, msg, emit):
+    if msg.get("keychain_error"):
+        emit(ev.WARNING, code="keychain", message=f"Could not read an API key from the keychain: {msg['keychain_error']}")
     engine.configure(msg.get("settings"), msg.get("keys"))
 
 
 @command("learn", background=True, merge=_merge_learn)
 def learn(engine, msg, emit):
-    engine.learn(msg.get("relearn", False))
-    engine.warm_up_stt()
-    if msg.get("capture", True):
-        engine.start_capture()
+    engine.get_ready(msg.get("relearn", False), msg.get("capture", True))
     emit(ev.STATUS, state=ev.READY, text="Ready")
 
 
 @command("ask")
 def ask(engine, msg, emit):
-    engine.cancel()
     text, files = str(msg.get("text") or ""), msg.get("attachments") or []
-    if not isinstance(files, list):
+    if not isinstance(files, list):  # validate first: a rejected command must not cancel the running answer
         raise ValueError("attachments must be a list of paths")
+    engine.cancel()
     ticket = engine.assistant.conversation.ticket()
-    engine.submit(lambda: engine.ask_typed(text, files, ticket))
+    engine.submit_question(lambda: engine.ask_typed(text, files, ticket))
 
 
 @command("ask_wav")
 def ask_wav(engine, msg, emit):
-    engine.cancel()
     path, png = checked_file(msg["path"], 200 * 1024 * 1024), _image({"path": msg.get("image_path")})
+    engine.cancel()
     ticket = engine.assistant.conversation.ticket()
-    engine.submit(lambda: engine.answer_wav(path, png, ticket))
+    engine.submit_question(lambda: engine.answer_wav(path, png, ticket))
 
 
 @command("claude_status", background=True)
@@ -78,7 +77,8 @@ def claude_status(engine, msg, emit):
 
 @command("claude_login")
 def claude_login(engine, msg, emit):
-    """The browser login can take minutes: run it on its own thread so answers and settings are not blocked."""
+    """The browser login can take minutes: run it on its own thread so answers and settings are not blocked.
+    Clicking again restarts the login (the provider stops the previous CLI process)."""
     def run():
         try:
             emit(ev.CLAUDE_STATUS, **engine.claude_login())
@@ -112,7 +112,7 @@ def clear_image(engine, msg, emit):
 
 @command("cancel")
 def cancel(engine, msg, emit):
-    engine.cancel()
+    engine.stop_answers()
 
 
 @command("test_ai", background=True)

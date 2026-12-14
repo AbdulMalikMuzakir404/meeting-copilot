@@ -8,15 +8,19 @@ fn check(name: &str) -> Result<(), String> {
     if NAMES.contains(&name) { Ok(()) } else { Err(format!("unknown key name {name:?}")) }
 }
 
-/// The stored key, for the Rust side only.
-pub fn read(name: &str) -> Option<String> {
-    keyring::Entry::new(SERVICE, name).and_then(|e| e.get_password()).ok()
+/// The stored key, for the Rust side only. Ok(None) = no key saved; Err = the keychain could not be read.
+pub fn read(name: &str) -> Result<Option<String>, String> {
+    match keyring::Entry::new(SERVICE, name).and_then(|e| e.get_password()) {
+        Ok(v) => Ok(Some(v)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 #[tauri::command]
 pub fn secret_status(name: String) -> Result<bool, String> {
     check(&name)?;
-    Ok(read(&name).is_some_and(|k| !k.is_empty()))
+    Ok(read(&name)?.is_some_and(|k| !k.is_empty()))
 }
 
 /// An empty value deletes the key.

@@ -64,10 +64,26 @@ def login(configured=""):
     path = find_claude(configured)
     if not path:
         raise RuntimeError("Claude Code is not installed. Install it from https://claude.com/claude-code")
-    # never let the CLI read or write the engine's own stdin/stdout (that is the app protocol)
-    subprocess.run([path, "auth", "login", "--claudeai"], env=child_env(), timeout=600,
-                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    global _login_proc
+    with _login_lock:
+        if _login_proc is not None and _login_proc.poll() is None:
+            _login_proc.terminate()  # clicked again (e.g. the first browser tab was closed): start over
+            try:
+                _login_proc.wait(5)  # let it free its local callback port first
+            except subprocess.TimeoutExpired:
+                _login_proc.kill()
+        # never let the CLI read or write the engine's own stdin/stdout (that is the app protocol)
+        p = _login_proc = subprocess.Popen([path, "auth", "login", "--claudeai"], env=child_env(),
+                                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                           stderr=subprocess.DEVNULL)
+    try:
+        p.wait(timeout=600)
+    except subprocess.TimeoutExpired:
+        p.kill()
     return status(configured)
+
+
+_login_proc, _login_lock = None, threading.Lock()
 
 
 class ClaudeCodeProvider:

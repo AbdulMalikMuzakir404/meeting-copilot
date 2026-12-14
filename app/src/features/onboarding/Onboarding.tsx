@@ -1,6 +1,6 @@
 // First-run setup: welcome → connect AI → permissions (macOS) → knowledge → try it.
 // Also reused for a single step (e.g. "Fix permissions" from the overlay) via `only`.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t, type Key } from "../../shared/i18n";
 import type { AppSettings } from "../../shared/config";
 import type { ErrorAction } from "../../shared/errors";
@@ -24,7 +24,7 @@ const STEP_KEY = "onboarding-step";  // survives the restart that screen-recordi
 type Props = {
   initial: AppSettings; session: EngineSession; permissions: ReturnType<typeof usePermissions>; only?: StepId;
   dropped: string[]; onDroppedUsed: () => void; onCopyDiagnostics: () => Promise<void>;
-  onSave: (s: AppSettings, relearn?: boolean) => Promise<void>; onDone: (s: AppSettings) => void;
+  onSave: (s: AppSettings, relearn?: boolean, learn?: boolean) => Promise<void>; onDone: (s: AppSettings) => void;
 };
 
 export default function Onboarding({ initial, session, permissions, only, dropped, onDroppedUsed, onCopyDiagnostics,
@@ -32,14 +32,23 @@ export default function Onboarding({ initial, session, permissions, only, droppe
   const [s, setS] = useState(initial);
   const steps: StepId[] = only ? [only]
     : ["welcome", "ai", ...(permissions.perms?.needed === false ? [] : ["permissions" as const]), "knowledge", "try"];
-  const [i, setI] = useState(() => {
-    if (only || initial.onboarded) return 0;  // resume only an unfinished first run (e.g. after the permission restart)
-    try { return Math.max(0, steps.indexOf(localStorage.getItem(STEP_KEY) as StepId)); } catch { return 0; }
+  // The current step is kept by name: the list can change once permissions load (no permissions step on Windows).
+  const [current, setCurrent] = useState<StepId>(() => {
+    if (only) return only;
+    if (initial.onboarded) return "welcome";  // resume only an unfinished first run (e.g. after the permission restart)
+    try { return (localStorage.getItem(STEP_KEY) as StepId) || "welcome"; } catch { return "welcome"; }
   });
-  const step = steps[Math.min(i, steps.length - 1)];
+  const i = Math.max(0, steps.indexOf(current) >= 0 ? steps.indexOf(current) : steps.indexOf("knowledge"));
+  const step = steps[i];
+  const setI = (n: number) => setCurrent(steps[Math.max(0, Math.min(n, steps.length - 1))]);
   const lang = s.ui_language;
   const set = <K extends keyof AppSettings>(k: K, v: AppSettings[K]) => setS((x) => ({ ...x, [k]: v }));
   const sectionProps = { lang, s, set, update: setS };
+
+  useEffect(() => {  // resumed at Try (e.g. after relaunching): the engine must study and listen
+    if (step === "try" && !only) onSave(s, false, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on the first render
+  }, []);
 
   useEffect(() => {  // files dropped on the Knowledge step become knowledge; elsewhere they are ignored
     if (!dropped.length) return;
@@ -66,10 +75,23 @@ export default function Onboarding({ initial, session, permissions, only, droppe
     await onSave(done);
     onDone(done);
   };
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);  // a ref, not state: a double-click arrives before React re-renders
   const next = async () => {
-    if (step === "knowledge" || step === "ai") await onSave(s);  // configure the engine / start studying
-    if (i >= steps.length - 1) return finish();
-    setI(i + 1);
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      // AI step: configure only (fast connection test). Knowledge → Try: study and load speech, also with no
+      // documents, so the Try step can answer; capture starts now, after the permissions step.
+      if (step === "ai") await onSave(s);
+      if (step === "knowledge") await onSave(s, false, true);
+      if (i >= steps.length - 1) return await finish();
+      setI(i + 1);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
   };
 
   return (
@@ -97,9 +119,13 @@ export default function Onboarding({ initial, session, permissions, only, droppe
         {i > 0 ? <button className="btn ghost" onClick={() => setI(i - 1)}>{t(lang, "obBack")}</button> : <span />}
         <div className="row">
           {(step === "ai" || step === "permissions" || step === "knowledge") && !only && (
-            <button className="btn ghost" onClick={() => setI(i + 1)}>{t(lang, "obSkip")}</button>
+            <button className="btn ghost" onClick={async () => {
+              if (step === "knowledge") await onSave(s, false, true);  // the Try step still needs a ready engine
+              setI(i + 1);
+            }}>{t(lang, "obSkip")}</button>
           )}
-          <button className="btn primary" disabled={step === "ai" && !aiReady(s, session)} onClick={next}>
+          <button className="btn primary" disabled={busy || (step === "ai" && !aiReady(s, session))}
+                  onClick={(e) => e.detail <= 1 && next()}>  {/* the 2nd click of a double-click must not skip a step */}
             {t(lang, step === "welcome" ? "obStart" : i >= steps.length - 1 ? "obFinish" : "obNext")}
           </button>
         </div>

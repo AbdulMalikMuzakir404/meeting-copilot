@@ -16,6 +16,9 @@ class Assistant:
         self.provider = self.stt = None
         self.system = None      # system prompt (instructions + study notes + material); None until learned
         self.glossary = ""      # helps speech recognition with names and terms
+        self.answering = False  # an answer is being generated (see is_answering)
+        self.answer_turn = 0
+        self.status_muted = lambda: False  # while the user holds the ask key, "recording" owns the status
 
     def transcribe(self, audio):
         return self.stt.transcribe(audio, self.glossary)
@@ -26,21 +29,30 @@ class Assistant:
             return None
         question = self.transcribe(audio)
         if not question and not image:
-            self.emit(ev.STATUS, state=ev.READY, text="No question heard")
+            self._status(ev.READY, "No question heard")
             return None
         return self.answer(question or "Explain what is on this screen.", [image] if image else [],
                            labels=[{"name": "screenshot", "kind": "image"}] if image else [], ticket=ticket)
 
     def ask_typed(self, text, paths=(), image=None, ticket=None):
-        """A typed prompt with optional files (images, videos, documents) and a pending screenshot."""
+        """A typed prompt with optional files (images, videos, documents) and a pending screenshot.
+        `image` may be a callable that hands over the pending screenshot: called only if this job will answer."""
         if self._stale(ticket):
             return None
         images, extra, labels = prepare(paths, self.transcribe, extract) if paths else ([], "", [])
+        if self._stale(ticket):  # cancelled while the attachments were prepared
+            return None
+        if callable(image):
+            image = image()
         if image:
             images.insert(0, image)
             labels.insert(0, {"name": "screenshot", "kind": "image"})
         return self.answer(text.strip() or "Explain the attached files.", images, extra, labels, typed=True,
                            ticket=ticket)
+
+    def _status(self, state, text):
+        if not self.status_muted():
+            self.emit(ev.STATUS, state=state, text=text)
 
     def _stale(self, ticket):
         return ticket is not None and ticket != self.conversation.turn
@@ -48,12 +60,20 @@ class Assistant:
     def answer(self, question, images=(), extra_text="", labels=(), typed=False, ticket=None):
         if self.system is None:
             raise RuntimeError("Knowledge not loaded yet.")
-        if self._stale(ticket):  # cancelled (or replaced) while waiting / transcribing
-            return None
         conv = self.conversation
-        turn = conv.next_turn()
+        turn = conv.begin(ticket)  # atomic: no cancel can slip between the check and the new turn
+        if turn is None:  # cancelled (or replaced) while waiting / transcribing
+            return None
         self.emit(ev.QUESTION, text=question, has_image=bool(images), attachments=list(labels), turn=turn)
-        self.emit(ev.STATUS, state=ev.PROCESSING, text="Answering…")
+        self._status(ev.PROCESSING, "Answering…")
+        self.answering, self.answer_turn = True, turn
+        try:
+            return self._stream(question, images, extra_text, typed, turn)
+        finally:
+            self.answering = False
+
+    def _stream(self, question, images, extra_text, typed, turn):
+        conv = self.conversation
 
         def on_delta(text):
             if not conv.is_current(turn):
@@ -69,6 +89,11 @@ class Assistant:
             return None
         conv.record(question, ans)
         self.usage.add(usage)
+        self.answering = False  # before READY: a key released right now must not restore "Answering…"
         self.emit(ev.ANSWER_DONE, text=ans, turn=turn, usage=vars(usage), session=self.usage.totals)
-        self.emit(ev.STATUS, state=ev.READY, text="Ready")
+        self._status(ev.READY, "Ready")
         return ans
+
+    def is_answering(self):
+        """An answer is streaming and has not been cancelled (a cancelled one ends silently)."""
+        return self.answering and self.conversation.is_current(self.answer_turn)

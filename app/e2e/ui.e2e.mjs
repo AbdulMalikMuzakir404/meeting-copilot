@@ -320,6 +320,7 @@ await test("AI step: Next waits for a passing test; a failure is explained", asy
   await fresh.getByRole("button", { name: "Test connection" }).click();
   await fresh.waitForTimeout(150);
   expect((await sentF("test_ai")).length === 1 && (await sentF("configure")).length >= 2, "saves, configures, tests");
+  expect((await sentF("learn")).length === 0, "no speech model / capture before the permissions step");
   await emitF({ event: "ai_test", ok: false, code: "auth", message: "401" });
   await fresh.locator(".ob-fail", { hasText: "The API key was not accepted" }).waitFor();
   expect(await next.isDisabled(), "still disabled after a failure");
@@ -346,7 +347,12 @@ await test("knowledge step: Add files lists them; Next starts studying", async (
   await fresh.locator(".file-name", { hasText: "notes.md" }).waitFor();
   expect(await fresh.getByRole("button", { name: "Start studying" }).count() === 1, "not studied yet → Start studying");
   await fresh.screenshot({ path: path.join(SHOTS, "onboarding-4-knowledge.png") });
-  await fresh.getByRole("button", { name: "Next" }).click();
+  const before = (await sentF("configure")).length;
+  await fresh.getByRole("button", { name: "Next" }).dblclick();
+  await fresh.waitForTimeout(200);
+  expect((await sentF("configure")).length === before + 1, "double-click saves once");
+  await fresh.locator("h1", { hasText: "Try it" }).waitFor();  // and moves exactly one step
+  expect((await sentF("learn")).length >= 1, "entering Try studies and loads speech");
   await fresh.waitForTimeout(150);
   const conf = (await sentF("configure")).at(-1);
   expect(conf.settings.knowledge.length === 3 && (await sentF("learn")).length >= 1, "configured with knowledge + learn");
@@ -378,6 +384,18 @@ await test("try step answers; Finish saves onboarded and opens the overlay", asy
   await fresh.locator(".composer").waitFor();
   const saved = (await fresh.evaluate(() => window.__calls)).filter((c) => c.cmd === "plugin:store|set").at(-1);
   expect(saved?.args.value.onboarded === true, "onboarded saved");
+});
+await test("resuming the setup at Try (after a relaunch) studies and listens", async () => {
+  const resumed = await browser.newPage({ viewport: { width: 600, height: 632 } });
+  await resumed.addInitScript(STUB, {});
+  await resumed.addInitScript(() => localStorage.setItem("onboarding-step", "try"));
+  await resumed.goto(`http://localhost:${PORT}/`);
+  await resumed.locator("h1", { hasText: "Try it" }).waitFor();
+  await resumed.waitForTimeout(300);
+  const cmds = (await resumed.evaluate(() => window.__calls)).filter((c) => c.cmd === "engine_send")
+    .map((c) => JSON.parse(c.args.line).cmd);
+  await resumed.close();
+  expect(cmds.includes("learn"), `got ${cmds}`);
 });
 await test("Run setup again reopens the wizard", async () => {
   await fresh.getByRole("button", { name: "Settings" }).click();
@@ -498,6 +516,44 @@ await test("an engine that cannot start is reported, not silent", async () => {
   await page.locator(".status-text", { hasText: "could not start" }).waitFor();
   await page.evaluate(() => { window.__engineDown = false; });
   await emit({ event: "status", state: "ready", text: "Ready" });
+});
+
+await test("a notice that no longer applies is cleared when settings are applied again", async () => {
+  await emit({ event: "warning", code: "no_knowledge", message: "No knowledge yet" });
+  await emit({ event: "status", state: "ready", text: "Ready" });
+  await page.locator(".notice", { hasText: "No knowledge yet" }).waitFor();
+  await emit({ event: "engine_restarted" });  // re-applies settings (same path as Save)
+  await page.waitForTimeout(200);
+  expect(await page.locator(".notice", { hasText: "No knowledge yet" }).count() === 0, "cleared");
+});
+await test("keychain problems are explained", async () => {
+  await emit({ event: "warning", code: "keychain", message: "anthropic: locked" });
+  await page.locator(".notice", { hasText: "Your API key could not be read" }).waitFor();
+  await page.locator(".notice .icon-btn").click();
+});
+
+await test("a less important warning does not hide the keychain problem", async () => {
+  await emit({ event: "warning", code: "keychain", message: "locked" });
+  await emit({ event: "warning", code: "no_knowledge", message: "No knowledge yet" });
+  await emit({ event: "status", state: "ready", text: "Ready" });
+  await page.locator(".notice", { hasText: "Your API key could not be read" }).waitFor();
+  await page.locator(".notice .icon-btn").click();
+});
+
+await test("the keychain warning from a configure survives that same apply", async () => {
+  await page.evaluate(() => {  // the engine answers configure with a keychain warning while the UI is still applying
+    const inv = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      const r = await inv(cmd, args);
+      if (cmd === "engine_send" && JSON.parse(args.line).cmd === "configure")
+        window.__handlers.engine({ event: "engine", id: 1, payload: JSON.stringify({ event: "warning", code: "keychain", message: "locked" }) });
+      return r;
+    };
+  });
+  await emit({ event: "engine_restarted" });
+  await page.waitForTimeout(300);
+  expect(await page.locator(".notice", { hasText: "Your API key could not be read" }).count() === 1, "still shown");
+  await page.locator(".notice .icon-btn").click();
 });
 
 await test("no console errors", async () => {

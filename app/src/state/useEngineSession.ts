@@ -12,7 +12,9 @@ export type Asked = { text: string; attachments: Attachment[] };
 /** A warning or error from the engine; `code` (when known) maps to a plain-language explanation. */
 export type Notice = { message: string; code?: ErrorCode };
 
-const STICKY: ErrorCode[] = ["no_knowledge", "knowledge_file", "capture", "permission"];
+// Problems that need the user, most important first. A warning never replaces a more important one.
+const STICKY: ErrorCode[] = ["keychain", "permission", "capture", "knowledge_too_large", "knowledge_file", "no_knowledge"];
+const rank = (c?: ErrorCode) => (c && STICKY.includes(c) ? STICKY.indexOf(c) : STICKY.length);
 
 export function useEngineSession() {
   const [status, setStatus] = useState<Status>({ state: "loading", text: "" });
@@ -28,12 +30,17 @@ export function useEngineSession() {
   const turn = useRef(0);
   const errorCode = useRef<ErrorCode | undefined>(undefined);
   const lastSettings = useRef<AppSettings | null>(null);
+  const learnedOnce = useRef(false);  // the engine was asked to study/listen once: keep it that way on restarts
   const diagWaiter = useRef<((log: string) => void) | null>(null);
 
   /** Push settings + keys to the engine, then (re)learn the knowledge. */
-  const apply = useCallback(async (s: AppSettings, relearn = false) => {
+  /** learn=false skips studying (first-run setup before the Try step: no speech model download or capture yet). */
+  const apply = useCallback(async (s: AppSettings, relearn = false,
+                                  learn = s.onboarded || s.knowledge.length > 0 || learnedOnce.current) => {
     lastSettings.current = s;
     setPrivate(s.private_overlay).catch(() => {});
+    // notices that still apply are sent again by this configure (keychain) or learn (knowledge, permissions)
+    setNotice((n) => (n?.code && STICKY.includes(n.code) ? null : n));
     try {
       await send("configure", { settings: engineSettings(s) });  // the Rust shell adds the API keys
     } catch {
@@ -41,6 +48,8 @@ export function useEngineSession() {
       return;
     }
     await send("claude_status");
+    if (!learn) return;
+    learnedOnce.current = true;
     await send("learn", { relearn });  // also with no knowledge: the engine then forgets old documents
   }, []);
 
@@ -97,7 +106,9 @@ export function useEngineSession() {
         case "claude_status": setClaude(e); break;
         case "knowledge": setKnowledgeTokens(e.tokens); break;
         case "error": errorCode.current = e.code; setNotice({ message: e.message, code: e.code }); break;
-        case "warning": setNotice({ message: e.message, code: e.code }); break;
+        case "warning":
+          setNotice((n) => (n && rank(n.code) < rank(e.code) ? n : { message: e.message, code: e.code }));
+          break;
         case "ai_test": setAiTest(e); break;
         case "diagnostics": diagWaiter.current?.(e.log); diagWaiter.current = null; break;
         case "engine_restarted": if (lastSettings.current) apply(lastSettings.current); break;

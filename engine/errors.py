@@ -4,9 +4,11 @@ Works on exception class names and messages, so it needs no SDK imports."""
 AUTH, BILLING, RATE_LIMIT, NETWORK, TIMEOUT = "auth", "billing", "rate_limit", "network", "timeout"
 NOT_LOGGED_IN, NOT_INSTALLED, MODEL, PERMISSION, NO_KNOWLEDGE, UNKNOWN = (
     "not_logged_in", "not_installed", "model", "permission", "no_knowledge", "unknown")
+KNOWLEDGE_TOO_LARGE = "knowledge_too_large"
 
 # (code, class names, message fragments) — checked in order; the first match wins
 RULES = [
+    (KNOWLEDGE_TOO_LARGE, (), ("knowledge is too large",)),
     (NOT_LOGGED_IN, (), ("not logged in", "please run /login", "/login")),
     (NOT_INSTALLED, (), ("is not installed", "not found. install", "claude code is not installed")),
     (BILLING, (), ("credit balance", "insufficient_quota", "billing", "exceeded your current quota", "payment")),

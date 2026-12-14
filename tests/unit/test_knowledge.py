@@ -66,3 +66,20 @@ def test_one_unreadable_file_does_not_block_the_others(tmp_path):
     skipped = []
     study = StudyCache(tmp_path / "cache").load_or_learn([bad, good], lambda m: "notes", on_skip=lambda f, e: skipped.append(f.name))
     assert skipped == ["broken.docx"] and "WeakMap" in study.material
+
+
+
+def test_folder_and_a_file_inside_it_are_studied_once(tmp_path):
+    from engine.knowledge.files import knowledge_files
+    (tmp_path / "vault").mkdir()
+    (tmp_path / "vault" / "a.md").write_text("a")
+    files, missing = knowledge_files([str(tmp_path / "vault"), str(tmp_path / "vault" / "a.md")])
+    assert len(files) == 1 and missing == []
+
+
+def test_empty_and_non_utf8_text_files_do_not_crash(tmp_path):
+    from engine.knowledge.extract import extract
+    (tmp_path / "empty.md").write_text("")
+    (tmp_path / "latin1.txt").write_bytes("café résumé".encode("latin-1"))
+    assert extract(tmp_path / "empty.md") == ""
+    assert "caf" in extract(tmp_path / "latin1.txt")

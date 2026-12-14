@@ -26,3 +26,15 @@ def test_attachments_image_video_and_doc(tmp_path):
     assert 1 < len(images) <= 1 + attachments.MAX_FRAMES and heard and heard[0] > 16000 * 2
     assert "clip.mp4" in text and "nada sinus" in text and "# Catatan" in text
     assert [l["kind"] for l in labels] == ["image", "video", "file", "unsupported"]
+
+
+
+def test_video_without_an_audio_track(tmp_path):
+    import subprocess
+    import imageio_ffmpeg
+    from engine.attachments.video import video_parts
+    v = tmp_path / "silent.mp4"
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-f", "lavfi", "-i",
+                    "testsrc=size=320x240:rate=5:duration=3", "-pix_fmt", "yuv420p", str(v)], check=True)
+    frames, duration, text = video_parts(v, transcribe=lambda a: "should not be called")
+    assert frames and 2 <= duration <= 4 and text == ""

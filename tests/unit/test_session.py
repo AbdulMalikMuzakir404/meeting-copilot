@@ -158,3 +158,144 @@ def test_a_provider_that_cannot_be_set_up_replaces_the_old_one(monkeypatch):
         pass
     r = eng.test_ai()
     assert r["ok"] is False and r["code"] == "not_installed", r
+
+
+
+def test_holding_the_key_during_an_answer_keeps_showing_recording():
+    events = []
+    eng = ready_engine(events)
+    seen = []
+
+    def ask(system, user, images=None, on_delta=None, max_tokens=0):
+        eng.live.press()                      # the user starts holding while this answer streams
+        seen.append([f["state"] for e, f in events if e == "status"][-1])
+        on_delta("x")
+        return "answer", eng.assistant.provider.__class__().ask("s", "u")[1]
+    eng.assistant.provider.ask = ask
+    eng.assistant.answer("first")
+    states = [f["state"] for e, f in events if e == "status"]
+    assert seen == ["recording"] and states[-1] == "recording", states  # the answer's "ready" did not take over
+
+
+def test_typing_while_an_answer_streams_shows_processing_not_ready():
+    events = []
+    eng = ready_engine(events)
+    eng.assistant.answering = True
+    eng.live.on_key(61, True)
+    eng.live.on_key(14, None)
+    assert events[-1][1]["state"] == "processing"
+
+
+def test_esc_returns_to_ready_only_when_a_question_was_running():
+    events = []
+    eng = ready_engine(events)
+    eng.stop_answers()
+    assert not [e for e, _ in events if e == "status"], "nothing was running: no status change"
+    eng.pending = 1
+    eng.stop_answers()
+    assert events[-1][1]["state"] == "ready"
+
+
+def test_knowledge_too_large_is_refused_before_the_ai_call(tmp_path, monkeypatch):
+    from engine import engine as engine_mod
+    from engine.errors import classify
+    monkeypatch.setenv("MEETING_COPILOT_DATA", str(tmp_path / "data"))
+    monkeypatch.setattr(engine_mod, "MAX_KNOWLEDGE_TOKENS", 100)
+    (tmp_path / "big.md").write_text("word " * 1000)
+    eng = Engine(lambda e, **f: None)
+    eng.settings = Settings(knowledge=[str(tmp_path / "big.md")])
+    eng.assistant.provider = fake = FakeProvider()
+    try:
+        eng.learn()
+        raise AssertionError("should refuse")
+    except RuntimeError as e:
+        assert classify(e) == "knowledge_too_large"
+    assert fake.calls == []
+
+
+
+def test_a_stale_typed_question_leaves_the_screenshot_for_the_next_one():
+    eng = ready_engine()
+    eng.live.attach_image(b"png")
+    ticket = eng.assistant.conversation.ticket()
+    eng.cancel()                                     # question A was replaced before it ran
+    assert eng.ask_typed("A", ticket=ticket) is None
+    assert eng.live.image is not None, "the stale job must not take the screenshot"
+    eng.ask_typed("B", ticket=eng.assistant.conversation.ticket())
+    assert eng.assistant.provider.calls[-1][2] == [(b"png", "image/png")]
+
+
+def test_ticket_check_and_new_turn_are_one_step():
+    from engine.session.conversation import Conversation
+    c = Conversation()
+    t = c.ticket()
+    assert c.begin(t) == 1 and c.begin(t) is None and c.begin(None) == 2
+
+
+def test_learning_is_announced_before_reading_and_blocks_hold_to_talk(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEETING_COPILOT_DATA", str(tmp_path / "data"))
+    (tmp_path / "k.md").write_text("facts")
+    events, during = [], []
+    eng = Engine(lambda e, **f: events.append((e, f)))
+    eng.settings = Settings(knowledge=[str(tmp_path / "k.md")])
+    eng.assistant.system = "old notes"               # studying again while an older study is loaded
+    fake = FakeProvider()
+
+    def ask(*a, **k):
+        during.append(eng.live.can_listen())
+        return fake.ask(*a, **k)
+    eng.assistant.provider = type("P", (), {"ask": staticmethod(ask)})()
+    eng.learn(relearn=True)
+    first = [f["state"] for e, f in events if e == "status"][0]
+    assert first == "learning" and during == [False] and eng.live.can_listen()
+
+
+
+def test_after_esc_a_tap_does_not_bring_back_answering():
+    events = []
+    eng = ready_engine(events)
+    a = eng.assistant
+    a.answering, a.answer_turn = True, a.conversation.next_turn()   # an answer is thinking (no chunk yet)
+    eng.cancel()                                                       # Esc
+    eng.live.press()
+    eng.live.release()                                                 # a tap
+    assert events[-1][1]["state"] == "ready"
+
+
+def test_esc_during_a_study_keeps_the_study_status():
+    events = []
+    eng = ready_engine(events)
+    eng.pending, eng.learning = 1, True    # a typed question waits behind a running study
+    eng.stop_answers()
+    assert not [e for e, _ in events if e == "status"]
+
+
+def test_screenshot_is_kept_when_the_question_goes_stale_while_preparing(tmp_path):
+    eng = ready_engine()
+    eng.live.attach_image(b"png")
+    (tmp_path / "n.md").write_text("x")
+    ticket = eng.assistant.conversation.ticket()
+    import engine.session.assistant as mod
+    real = mod.prepare
+
+    def slow_prepare(*a, **k):
+        eng.cancel()        # a newer question arrives while attachments are prepared
+        return real(*a, **k)
+    mod.prepare = slow_prepare
+    try:
+        assert eng.ask_typed("q", [str(tmp_path / "n.md")], ticket) is None
+    finally:
+        mod.prepare = real
+    assert eng.live.image is not None
+
+
+
+def test_learning_lasts_until_the_speech_model_is_loaded(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEETING_COPILOT_DATA", str(tmp_path / "data"))
+    eng = ready_engine()
+    eng.settings = Settings(knowledge=[])
+    seen = []
+    eng.assistant.stt.warm_up = lambda: seen.append((eng.learning, eng.live.can_listen()))
+    eng.pending = 1
+    eng.get_ready(capture=False)
+    assert seen == [(True, False)] and eng.learning is False

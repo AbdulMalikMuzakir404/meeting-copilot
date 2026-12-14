@@ -1,5 +1,7 @@
 """Engine facade: wires settings, knowledge, AI provider, speech and the live session together.
 The server layer only talks to this class; nothing here knows about JSON or stdout."""
+import contextlib
+import threading
 from dataclasses import asdict
 
 from . import events as ev
@@ -11,6 +13,10 @@ from .errors import classify
 from .knowledge import StudyCache, estimate_tokens, knowledge_files
 from .session import Assistant, LiveInput
 from .speech import STT, read_wav
+
+
+# Above this the study request cannot fit in the AI's context window (it is also sent with every question).
+MAX_KNOWLEDGE_TOKENS = 600_000
 
 
 class UnavailableProvider:
@@ -26,15 +32,39 @@ class Engine:
     def __init__(self, emit, submit=lambda fn: fn()):
         """submit(fn) runs fn on the worker thread (inline by default, e.g. in tests)."""
         self.emit, self.submit = emit, submit
+        self.pending, self._pending_lock = 0, threading.Lock()
+        self.learning = False
         self.settings, self.keys = Settings(), {}
         self.study = None
         self.assistant = Assistant(emit)
         self.live = LiveInput(emit, on_spoken=self._submit_spoken,
-                              can_listen=lambda: self.assistant.system is not None, cancel=self.cancel)
+                              can_listen=lambda: self.assistant.system is not None and not self.learning,
+                              cancel=self.cancel,
+                              is_answering=self.assistant.is_answering)
+        self.assistant.status_muted = lambda: self.live.recorder.recording
 
     def _submit_spoken(self, audio, image):
         ticket = self.assistant.conversation.ticket()
-        self.submit(lambda: self.assistant.answer_audio(audio, image, ticket))
+        self.submit_question(lambda: self.assistant.answer_audio(audio, image, ticket))
+
+    def submit_question(self, fn):
+        """Queue a question; `pending` counts questions waiting, transcribing or answering."""
+        with self._pending_lock:
+            self.pending += 1
+
+        def job():
+            try:
+                return fn()
+            finally:
+                with self._pending_lock:
+                    self.pending -= 1
+        self.submit(job)
+
+    def stop_answers(self):
+        """The user stopped (Esc): cancel, and say Ready if a question was in progress (it ends silently)."""
+        self.cancel()
+        if self.pending and not self.learning and not self.live.recorder.recording and self.assistant.system is not None:
+            self.emit(ev.STATUS, state=ev.READY, text="Stopped")
 
     # -- setup ------------------------------------------------------------------
     def configure(self, settings=None, keys=None):
@@ -63,7 +93,30 @@ class Engine:
 
     def learn(self, relearn=False):
         """Study the knowledge once (cached by content), then build the system prompt from the notes."""
+        with self._getting_ready():
+            self._learn(relearn)
+
+    def get_ready(self, relearn=False, capture=True):
+        """The whole "learn" command: study, load the speech model, start listening. `learning` stays on throughout,
+        so Esc and hold-to-talk know the engine is not ready yet (the model download can take minutes)."""
+        with self._getting_ready():
+            self.learn(relearn)
+            self.warm_up_stt()
+            if capture:
+                self.start_capture()
+
+    @contextlib.contextmanager
+    def _getting_ready(self):
+        was, self.learning = self.learning, True
+        try:
+            yield
+        finally:
+            self.learning = was
+
+    def _learn(self, relearn):
         files, missing = knowledge_files(self.settings.knowledge)
+        if files:  # say so before reading the files (big PDFs take a while), so the Study button locks at once
+            self.emit(ev.STATUS, state=ev.LEARNING, text=f"Reading {len(files)} files…")
         for m in missing:
             self.emit(ev.WARNING, code="knowledge_file", message=f"Knowledge not found or unsupported: {m}")
         if not files:  # no documents: forget any earlier knowledge and answer from general knowledge
@@ -81,6 +134,9 @@ class Engine:
             return notes
 
         def announce(n, tokens):
+            if tokens > MAX_KNOWLEDGE_TOKENS:
+                raise RuntimeError(f"Your knowledge is too large (~{tokens:,} tokens, the limit is "
+                                   f"~{MAX_KNOWLEDGE_TOKENS:,}). Remove some files or folders in Settings → Knowledge.")
             self.emit(ev.STATUS, state=ev.LEARNING, text=f"Studying {n} files (~{tokens:,} tokens)…")
 
         cache = StudyCache(data_dir() / "cache")
@@ -103,7 +159,7 @@ class Engine:
 
     # -- questions ----------------------------------------------------------------
     def ask_typed(self, text, paths=(), ticket=None):
-        return self.assistant.ask_typed(text, paths, self.live.take_image(), ticket)
+        return self.assistant.ask_typed(text, paths, self.live.take_image, ticket)
 
     def answer_audio(self, audio, image=None, ticket=None):
         return self.assistant.answer_audio(audio, image, ticket)

@@ -62,3 +62,48 @@ def test_log_scrubs_paths_and_keys(tmp_path):
     text = (tmp_path / "engine.log").read_text()
     assert "jane" not in text and "ABCDEFGHIJKLMNOP" not in text
     assert "~/Documents/secret plan.docx" in text and "sk-ant…" in text
+
+
+
+def test_a_rejected_ask_does_not_cancel_the_running_answer():
+    from engine.server.commands import HANDLERS
+    from tests.unit.test_session import ready_engine
+    eng = ready_engine()
+    turn = eng.assistant.conversation.next_turn()
+    try:
+        HANDLERS["ask"][0](eng, {"cmd": "ask", "attachments": "not-a-list"}, lambda *a, **k: None)
+    except ValueError:
+        pass
+    assert eng.assistant.conversation.is_current(turn)
+
+
+def test_clicking_log_in_again_restarts_the_login(tmp_path, monkeypatch):
+    import sys
+    import threading
+    import time
+    from engine.ai.providers import claude_code
+    fake = tmp_path / "claude"
+    fake.write_text(f"#!{sys.executable}\nimport sys, time\nif sys.argv[1:3] == ['auth', 'login']:\n    time.sleep(30)\n"
+                    "print('{\"loggedIn\": false}')\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(claude_code, "find_claude", lambda configured="": str(fake))
+    t = threading.Thread(target=claude_code.login, daemon=True)
+    t.start()
+    time.sleep(0.5)
+    first = claude_code._login_proc
+    t2 = threading.Thread(target=claude_code.login, daemon=True)
+    t2.start()
+    time.sleep(0.5)
+    assert first.poll() is not None, "the abandoned login was stopped"
+    assert claude_code._login_proc is not first and claude_code._login_proc.poll() is None
+    claude_code._login_proc.terminate()
+    t.join(5), t2.join(5)
+
+
+def test_keychain_errors_are_reported():
+    from engine.server.commands import HANDLERS
+    from tests.unit.test_session import ready_engine
+    events = []
+    HANDLERS["configure"][0](ready_engine(), {"settings": {}, "keychain_error": "anthropic: locked"},
+                             lambda e, **f: events.append((e, f)))
+    assert ("warning", "keychain") in [(e, f.get("code")) for e, f in events]

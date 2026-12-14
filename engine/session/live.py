@@ -10,10 +10,11 @@ MIN_HOLD_S = 0.3  # shorter holds are taps or slips, not questions
 
 
 class LiveInput:
-    def __init__(self, emit, on_spoken, can_listen, cancel):
+    def __init__(self, emit, on_spoken, can_listen, cancel, is_answering=lambda: False):
         """on_spoken(audio, image) runs the question (on the worker); can_listen() -> knowledge ready;
         cancel() stops a running answer when the user starts a new question."""
         self.emit, self.on_spoken, self.can_listen, self.cancel = emit, on_spoken, can_listen, cancel
+        self.is_answering = is_answering
         self.recorder = Recorder()
         self.capture, self.image = None, None
         self.hold_key, self.shot_key = 61, 54
@@ -37,7 +38,7 @@ class LiveInput:
         if down is None:
             if self.recorder.recording:
                 self.recorder.stop()
-                self.emit(ev.STATUS, state=ev.READY, text="")
+                self._back_to_previous_status("")
             return
         if code == self.hold_key:
             self.press() if down else self.release()
@@ -58,12 +59,19 @@ class LiveInput:
         held = time.monotonic() - self.pressed_at
         audio = self.recorder.stop()
         if held < MIN_HOLD_S:
-            self.emit(ev.STATUS, state=ev.READY, text="Hold the key while the question is asked")
+            self._back_to_previous_status("Hold the key while the question is asked")
             return
         self.cancel()
         image = self.take_image()
         self.emit(ev.STATUS, state=ev.PROCESSING, text="Transcribing…")
         self.on_spoken(audio, image)
+
+    def _back_to_previous_status(self, text):
+        """Not a question after all: show what is really going on (an answer may still be streaming)."""
+        if self.is_answering():
+            self.emit(ev.STATUS, state=ev.PROCESSING, text="Answering…")
+        else:
+            self.emit(ev.STATUS, state=ev.READY, text=text)
 
     def attach_image(self, png):
         self.image = (png, "image/png")
