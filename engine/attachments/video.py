@@ -21,10 +21,11 @@ def video_parts(path, transcribe):
     n = MAX_FRAMES if duration >= MAX_FRAMES else max(1, int(duration))
     with tempfile.TemporaryDirectory() as d:
         subprocess.run([_ffmpeg(), "-v", "error", "-i", str(path), "-vf", f"fps={n}/{max(duration, 0.1)},scale=1024:-2",
-                        "-frames:v", str(n), f"{d}/f%02d.jpg"], check=True, capture_output=True)
+                        "-frames:v", str(n), f"{d}/f%02d.jpg"], check=True, capture_output=True,
+                       stdin=subprocess.DEVNULL)
         frames = [(p.read_bytes(), "image/jpeg") for p in sorted(Path(d).glob("f*.jpg"))]
     pcm = subprocess.run([_ffmpeg(), "-v", "error", "-i", str(path), "-t", str(MAX_AUDIO_S), "-vn", "-ac", "1",
-                          "-ar", "16000", "-f", "f32le", "-"], capture_output=True).stdout
+                          "-ar", "16000", "-f", "f32le", "-"], capture_output=True, stdin=subprocess.DEVNULL).stdout
     audio = np.frombuffer(pcm, np.float32)
     text = transcribe(audio) if len(audio) else ""
     return frames, duration, text

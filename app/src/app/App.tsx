@@ -76,7 +76,7 @@ export default function App() {
                          onSave={onSave} onDone={() => setView({ name: "overlay" })} />;
     case "settings":
       return <SettingsPanel initial={settings} claude={session.claude} knowledgeTokens={session.knowledgeTokens}
-                            dropped={dropped} onDroppedUsed={() => setDropped([])} onClose={() => setView({ name: "overlay" })}
+                            learning={session.status.state === "learning"} dropped={dropped} onDroppedUsed={() => setDropped([])} onClose={() => setView({ name: "overlay" })}
                             onSave={onSave} startSection={view.section} onCopyDiagnostics={copyDiagnostics}
                             onRunSetup={() => setView({ name: "onboarding" })} />;
     default:

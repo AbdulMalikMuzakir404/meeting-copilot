@@ -64,7 +64,9 @@ def login(configured=""):
     path = find_claude(configured)
     if not path:
         raise RuntimeError("Claude Code is not installed. Install it from https://claude.com/claude-code")
-    subprocess.run([path, "auth", "login", "--claudeai"], env=child_env(), timeout=600)
+    # never let the CLI read or write the engine's own stdin/stdout (that is the app protocol)
+    subprocess.run([path, "auth", "login", "--claudeai"], env=child_env(), timeout=600,
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return status(configured)
 
 
@@ -85,8 +87,12 @@ class ClaudeCodeProvider:
         content = [{"type": "image", "source": {"type": "base64", "media_type": mt,
                                                 "data": base64.b64encode(data).decode()}}
                    for data, mt in images or []] + [{"type": "text", "text": user}]
-        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                             text=True, encoding="utf-8", cwd=tempfile.gettempdir(), env=child_env())
+        try:
+            p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 text=True, encoding="utf-8", cwd=tempfile.gettempdir(), env=child_env())
+        except OSError:
+            os.unlink(sf.name)  # it holds the whole knowledge: never leave it behind
+            raise
         last_output, timed_out, done = [time.monotonic()], [False], threading.Event()
 
         def watchdog():  # kill a request that stays silent too long (network stall, hung CLI)

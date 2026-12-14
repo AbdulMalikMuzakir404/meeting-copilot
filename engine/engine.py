@@ -13,6 +13,15 @@ from .session import Assistant, LiveInput
 from .speech import STT, read_wav
 
 
+class UnavailableProvider:
+    """Stands in when the chosen AI cannot be set up, so questions and the connection test report why."""
+    def __init__(self, error):
+        self.error = error
+
+    def ask(self, *args, **kwargs):
+        raise self.error
+
+
 class Engine:
     def __init__(self, emit, submit=lambda fn: fn()):
         """submit(fn) runs fn on the worker thread (inline by default, e.g. in tests)."""
@@ -20,8 +29,12 @@ class Engine:
         self.settings, self.keys = Settings(), {}
         self.study = None
         self.assistant = Assistant(emit)
-        self.live = LiveInput(emit, on_spoken=lambda audio, image: submit(lambda: self.assistant.answer_audio(audio, image)),
+        self.live = LiveInput(emit, on_spoken=self._submit_spoken,
                               can_listen=lambda: self.assistant.system is not None, cancel=self.cancel)
+
+    def _submit_spoken(self, audio, image):
+        ticket = self.assistant.conversation.ticket()
+        self.submit(lambda: self.assistant.answer_audio(audio, image, ticket))
 
     # -- setup ------------------------------------------------------------------
     def configure(self, settings=None, keys=None):
@@ -30,24 +43,37 @@ class Engine:
         if keys is not None:
             self.keys = {k: v for k, v in keys.items() if v}
         s = self.settings
-        self.assistant.provider = make_provider(s.provider, self.keys.get(s.provider), s.model, s.effort, s.claude_path)
         self.assistant.stt = STT(s.stt_backend, s.meeting_language, self.keys.get("openai"))
+        try:
+            self.assistant.provider = make_provider(s.provider, self.keys.get(s.provider), s.model, s.effort,
+                                                    s.claude_path)
+        except Exception as e:  # e.g. Claude Code not installed: every ask/test now reports this, not the old AI
+            self.assistant.provider = UnavailableProvider(e)
+            raise
         self._build_system()
         self.emit(ev.CONFIGURED, settings=asdict(s))
 
     def _build_system(self):
+        s = self.settings
         if self.study is not None:
-            s = self.settings
             self.assistant.system = prompts.system_prompt(self.study.notes, self.study.material,
                                                           s.answer_language, s.context_mode)
+        elif self.assistant.system is not None:  # general mode (no knowledge): keep it in the current language
+            self.assistant.system = prompts.general_prompt(s.answer_language)
 
     def learn(self, relearn=False):
         """Study the knowledge once (cached by content), then build the system prompt from the notes."""
         files, missing = knowledge_files(self.settings.knowledge)
         for m in missing:
-            self.emit(ev.WARNING, message=f"Knowledge not found or unsupported: {m}")
-        if not files:
-            raise RuntimeError("No knowledge files. Add files or folders in Settings → Knowledge.")
+            self.emit(ev.WARNING, code="knowledge_file", message=f"Knowledge not found or unsupported: {m}")
+        if not files:  # no documents: forget any earlier knowledge and answer from general knowledge
+            self.study = None
+            self.assistant.glossary = ""
+            self.assistant.system = prompts.general_prompt(self.settings.answer_language)
+            self.emit(ev.WARNING, code="no_knowledge",
+                      message="No knowledge yet: answers come from general knowledge. Add documents in Settings → Knowledge.")
+            self.emit(ev.KNOWLEDGE, files=[], tokens=0)
+            return
 
         def learn_with_ai(material):
             notes, usage = self.assistant.provider.ask(prompts.LEARN_PROMPT, material, max_tokens=32000)
@@ -58,7 +84,8 @@ class Engine:
             self.emit(ev.STATUS, state=ev.LEARNING, text=f"Studying {n} files (~{tokens:,} tokens)…")
 
         cache = StudyCache(data_dir() / "cache")
-        self.study = cache.load_or_learn(files, learn_with_ai, announce, relearn)
+        self.study = cache.load_or_learn(files, learn_with_ai, announce, relearn, on_skip=lambda f, e: self.emit(
+            ev.WARNING, code="knowledge_file", message=f"Skipped {f.name}: it could not be read ({type(e).__name__})."))
         if self.study.learned_now:
             self.emit(ev.LEARNED, cache_dir=str(cache.root))
         else:
@@ -75,14 +102,14 @@ class Engine:
         self.live.start(self.settings.hold_key, self.settings.shot_key)
 
     # -- questions ----------------------------------------------------------------
-    def ask_typed(self, text, paths=()):
-        return self.assistant.ask_typed(text, paths, self.live.take_image())
+    def ask_typed(self, text, paths=(), ticket=None):
+        return self.assistant.ask_typed(text, paths, self.live.take_image(), ticket)
 
-    def answer_audio(self, audio, image=None):
-        return self.assistant.answer_audio(audio, image)
+    def answer_audio(self, audio, image=None, ticket=None):
+        return self.assistant.answer_audio(audio, image, ticket)
 
-    def answer_wav(self, path, png=None):
-        return self.answer_audio(read_wav(path), png and (png, "image/png"))
+    def answer_wav(self, path, png=None, ticket=None):
+        return self.answer_audio(read_wav(path), png and (png, "image/png"), ticket)
 
     # -- Claude subscription (Claude Code CLI) -------------------------------------
     def claude_status(self):

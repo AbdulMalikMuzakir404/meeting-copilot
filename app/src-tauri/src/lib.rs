@@ -24,8 +24,9 @@ pub fn run() {
         .manage(engine::EngineProcess::default())
         .setup(|app| {
             window::setup(app);
+            files::clear_old_captures(app.handle());
             if let Err(e) = engine::start(app.handle()) {
-                eprintln!("{e}");
+                logs::write(app.handle(), &format!("engine could not start: {e}"));  // the UI reports it on its first send
             }
             Ok(())
         })
@@ -42,7 +43,7 @@ pub fn run() {
             logs::app_info,
             logs::open_logs_folder,
             window::set_private,
-            secrets::secret_get,
+            secrets::secret_status,
             secrets::secret_set,
         ])
         .build(tauri::generate_context!())

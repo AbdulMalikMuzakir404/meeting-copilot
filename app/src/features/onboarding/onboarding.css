@@ -26,5 +26,3 @@
   border-top: 1px solid var(--line-soft); }
 .ob-status { font-size: 12.5px; }
 .ob-body .badge { align-self: flex-start; }
-.spin { animation: spin 0.9s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }

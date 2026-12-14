@@ -31,6 +31,9 @@
 .mini-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .mini-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--dim);
   background: var(--card-2); border-radius: 6px; padding: 2px 7px; }
+.mini-chip.skipped { color: var(--amber); }
+.mini-chip.skipped s { text-decoration-color: rgba(242, 184, 75, 0.6); }
+.mini-chip.skipped em { font-style: normal; margin-left: 2px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 7px; max-width: 220px; font-size: 12px; color: var(--fg);
   background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 4px 4px 5px; }

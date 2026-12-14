@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { onEngineEvent, send, type AiTest, type Attachment, type ClaudeStatus, type EngineState, type ErrorCode,
          type SessionUsage } from "../services/engine";
-import { captureScreen, secretGet, setPrivate } from "../services/native";
+import { captureScreen, setPrivate } from "../services/native";
 import { engineSettings, type AppSettings } from "../shared/config";
 
 /** `code` is set while in the error state when the engine said what kind of error it was. */
@@ -11,6 +11,8 @@ export type Status = { state: EngineState; text: string; code?: ErrorCode };
 export type Asked = { text: string; attachments: Attachment[] };
 /** A warning or error from the engine; `code` (when known) maps to a plain-language explanation. */
 export type Notice = { message: string; code?: ErrorCode };
+
+const STICKY: ErrorCode[] = ["no_knowledge", "knowledge_file", "capture", "permission"];
 
 export function useEngineSession() {
   const [status, setStatus] = useState<Status>({ state: "loading", text: "" });
@@ -32,12 +34,14 @@ export function useEngineSession() {
   const apply = useCallback(async (s: AppSettings, relearn = false) => {
     lastSettings.current = s;
     setPrivate(s.private_overlay).catch(() => {});
-    const keys = { anthropic: (await secretGet("anthropic").catch(() => null)) ?? "",
-                   openai: (await secretGet("openai").catch(() => null)) ?? "" };
-    await send("configure", { settings: engineSettings(s), keys });
+    try {
+      await send("configure", { settings: engineSettings(s) });  // the Rust shell adds the API keys
+    } catch {
+      setStatus({ state: "error", text: "The engine could not start. Settings → General → Copy diagnostics." });
+      return;
+    }
     await send("claude_status");
-    if (s.knowledge.length) await send("learn", { relearn });
-    else setStatus({ state: "idle", text: "" });
+    await send("learn", { relearn });  // also with no knowledge: the engine then forgets old documents
   }, []);
 
   const takeShot = useCallback(async () => {
@@ -65,7 +69,12 @@ export function useEngineSession() {
   }), []);
 
   const clearShot = useCallback(() => { setShot(null); send("clear_image"); }, []);
-  const clearAnswer = useCallback(() => { setAsked(null); setAnswer(""); }, []);
+  const clearAnswer = useCallback(() => {
+    turn.current = -1;  // late chunks of the cleared answer are ignored
+    setAsked(null);
+    setAnswer("");
+    send("cancel").catch(() => {});
+  }, []);
 
   useEffect(() => {
     const unlisten = onEngineEvent((e) => {
@@ -73,13 +82,13 @@ export function useEngineSession() {
         case "status":
           if (e.state !== "error") errorCode.current = undefined;
           setStatus({ state: e.state, text: e.text, code: errorCode.current });
-          if (e.state === "ready") setNotice(null);
+          // Ready clears passing problems, not the ones that still need the user (no documents, permissions).
+          if (e.state === "ready") setNotice((n) => (n?.code && STICKY.includes(n.code) ? n : null));
           break;
         case "question":
           turn.current = e.turn;
           setAsked({ text: e.text, attachments: e.attachments ?? [] });
-          setAnswer("");
-          setShot(null);
+          setAnswer("");  // the screenshot chip is cleared by the engine's image_attached event
           break;
         case "answer_delta": if (e.turn === turn.current) setAnswer((a) => a + e.text); break;
         case "answer_done": if (e.turn === turn.current) { setAnswer(e.text); setUsage(e.session); } break;

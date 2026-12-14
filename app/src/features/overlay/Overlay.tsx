@@ -25,7 +25,8 @@ export default function Overlay({ settings, session, attachments, permissionsMis
   const u = session.usage;
   const meter = u
     ? `${t(lang, "tokens", { n: (u.input_tokens + u.cache_read_tokens + u.output_tokens).toLocaleString() })}`
-      + ` · ${u.cost_usd == null ? t(lang, "subscription") : "$" + u.cost_usd.toFixed(3)}`
+      + (u.cost_usd != null ? " · $" + u.cost_usd.toFixed(3)
+         : settings.provider === "claude_code" ? " · " + t(lang, "subscription") : "")
     : "";
 
   const submit = async (text: string) => {

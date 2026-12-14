@@ -104,7 +104,10 @@ fn on_engine_exit(app: &AppHandle) {
     std::thread::sleep(Duration::from_secs(1));
     match start(app) {
         Ok(()) => { let _ = app.emit("engine", r#"{"event":"engine_restarted"}"#); }
-        Err(e) => crate::logs::write(app, &format!("engine restart failed: {e}")),
+        Err(e) => {
+            crate::logs::write(app, &format!("engine restart failed: {e}"));
+            let _ = app.emit("engine", r#"{"event":"status","state":"error","text":"The engine could not be restarted. Restart the app."}"#);
+        }
     }
 }
 
@@ -125,14 +128,41 @@ pub fn stop(app: &AppHandle) {
 /// One JSON command line from the UI to the engine.
 #[tauri::command]
 pub fn engine_send(state: State<EngineProcess>, line: String) -> Result<(), String> {
+    let line = with_keys(&line, crate::secrets::read);
     let mut guard = state.stdin.lock().unwrap();
     let stdin = guard.as_mut().ok_or("engine not running")?;
     writeln!(stdin, "{line}").and_then(|_| stdin.flush()).map_err(|e| e.to_string())
 }
 
+/// `configure` gets the API keys from the keychain here, so they never pass through the web view.
+/// Any keys the web view put in the line are replaced.
+fn with_keys(line: &str, read: impl Fn(&str) -> Option<String>) -> String {
+    let Ok(mut msg) = serde_json::from_str::<serde_json::Value>(line) else { return line.to_string() };
+    if msg.get("cmd").and_then(|c| c.as_str()) != Some("configure") {
+        return line.to_string();
+    }
+    let keys: serde_json::Map<String, serde_json::Value> = crate::secrets::NAMES
+        .iter()
+        .map(|n| (n.to_string(), read(n).unwrap_or_default().into()))
+        .collect();
+    msg["keys"] = keys.into();
+    msg.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn configure_gets_keys_from_the_keychain_not_the_web_view() {
+        let read = |n: &str| (n == "anthropic").then(|| "sk-real".to_string());
+        let out: serde_json::Value =
+            serde_json::from_str(&with_keys(r#"{"cmd":"configure","settings":{},"keys":{"anthropic":"fake"}}"#, read)).unwrap();
+        assert_eq!(out["keys"]["anthropic"], "sk-real");
+        assert_eq!(out["keys"]["openai"], "");
+        assert_eq!(with_keys(r#"{"cmd":"ask","text":"hi"}"#, read), r#"{"cmd":"ask","text":"hi"}"#);
+        assert_eq!(with_keys("not json", read), "not json");
+    }
 
     #[test]
     fn crash_loop_guard_allows_three_restarts_per_minute() {

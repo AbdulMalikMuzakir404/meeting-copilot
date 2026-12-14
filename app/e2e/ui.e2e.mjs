@@ -385,6 +385,121 @@ await test("Run setup again reopens the wizard", async () => {
   await fresh.locator("h1", { hasText: "Welcome to Meeting Copilot" }).waitFor();
 });
 
+console.log("Robustness & security");
+beforeEach = async () => { await emit({ event: "status", state: "ready", text: "Ready" }); await page.waitForTimeout(50); };
+await test("Study button is locked while studying (no repeated studies)", async () => {
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.locator(".nav", { hasText: "Knowledge" }).click();
+  await emit({ event: "status", state: "learning", text: "Studying 1 files…" });
+  const btn = page.locator(".kn-footer .btn");
+  await page.locator(".kn-footer .btn", { hasText: "Studying…" }).waitFor();
+  expect(await btn.isDisabled(), "disabled while studying");
+  await reset();
+  await btn.click({ force: true }).catch(() => {});
+  await btn.dblclick({ force: true }).catch(() => {});
+  await page.waitForTimeout(150);
+  expect((await sent("learn")).length === 0, "clicks while studying send nothing");
+  await shot("settings-knowledge-studying");
+  await emit({ event: "status", state: "ready", text: "Ready" });
+  await page.locator(".kn-footer .btn", { hasText: "Study again" }).waitFor();
+  expect(await btn.isEnabled(), "enabled again when done");
+  await page.getByRole("button", { name: "Close" }).click();
+});
+await test("API keys never pass through the UI", async () => {
+  await reset();
+  await emit({ event: "engine_restarted" });
+  await page.waitForTimeout(200);
+  const conf = (await sent("configure"))[0];
+  expect(conf && !("keys" in conf), "configure is sent without keys (the Rust shell adds them)");
+  expect((await page.evaluate(() => window.__calls)).every((c) => c.cmd !== "secret_get"), "no secret_get calls");
+});
+await test("removing all knowledge tells the engine to forget it", async () => {
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.locator(".nav", { hasText: "Knowledge" }).click();
+  await reset();
+  await page.locator(".file-list .icon-btn").first().click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.waitForTimeout(200);
+  const cmds = (await sent()).map((m) => m.cmd);
+  expect(cmds.includes("configure") && cmds.includes("learn"), `got ${cmds}`);
+  expect((await sent("configure")).at(-1).settings.knowledge.length === 0, "empty knowledge sent");
+  await page.getByRole("button", { name: "Close" }).click();
+});
+await test("'no knowledge' notice stays after Ready and leads to Knowledge", async () => {
+  await emit({ event: "warning", code: "no_knowledge", message: "No knowledge yet" });
+  await emit({ event: "status", state: "ready", text: "Ready" });
+  await page.locator(".notice", { hasText: "No knowledge yet" }).waitFor();
+  await page.getByRole("button", { name: "Add knowledge" }).click();
+  await page.locator(".content h2", { hasText: "Knowledge" }).waitFor();
+  await page.getByRole("button", { name: "Close" }).click();
+});
+await test("attachments that were not sent are labelled", async () => {
+  await emit({ event: "question", text: "Look", turn: 50, attachments: [
+    { name: "a.png", kind: "image" }, { name: "backup.zip", kind: "unsupported", problem: "unsupported" },
+    { name: "huge.mov", kind: "video", problem: "too_large" }] });
+  await page.locator(".mini-chip.skipped", { hasText: "not supported, not sent" }).waitFor();
+  expect(await page.locator(".mini-chip.skipped").count() === 2, "two skipped chips");
+  expect(await page.locator(".mini-chip:not(.skipped)", { hasText: "a.png" }).count() === 1, "sent file is normal");
+  await shot("overlay-skipped-attachments");
+});
+await test("very long file names and answers stay inside the window", async () => {
+  await emit({ event: "question", text: "Q", turn: 51, attachments: [{ name: "x".repeat(300) + ".pdf", kind: "file" }] });
+  await emit({ event: "answer_done", turn: 51, text: "word ".repeat(600),
+               session: { input_tokens: 1, output_tokens: 1, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd: null } });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(!overflow, "no horizontal overflow");
+});
+
+await test("a quick click on the hold button always sends release", async () => {
+  await reset();
+  const box = await page.locator(".hold-btn").boundingBox();
+  await page.mouse.move(box.x + 20, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.up();  // faster than the engine's "recording" reply
+  await page.waitForTimeout(100);
+  const cmds = (await sent()).map((m) => m.cmd);
+  expect(cmds.includes("press") && cmds.includes("release"), `got ${cmds}`);
+});
+await test("hold button still works after a failed question", async () => {
+  await emit({ event: "error", message: "boom", cmd: "answer" });
+  await emit({ event: "status", state: "error", text: "boom" });
+  expect(await page.locator(".hold-btn").isEnabled(), "enabled in the error state");
+});
+await test("a screenshot taken while the previous question runs is kept", async () => {
+  await page.getByRole("button", { name: "Capture" }).click();
+  await page.locator(".chip", { hasText: "Screenshot" }).waitFor();
+  await emit({ event: "question", text: "earlier question", turn: 60, attachments: [] });
+  await page.waitForTimeout(100);
+  expect(await page.locator(".chip", { hasText: "Screenshot" }).count() === 1, "chip stays (engine still holds it)");
+  await emit({ event: "image_attached", attached: false });
+  await page.waitForTimeout(100);
+  expect(await page.locator(".chip", { hasText: "Screenshot" }).count() === 0, "cleared when the engine uses it");
+});
+await test("Esc cancels the answer and ignores its late chunks", async () => {
+  await emit({ event: "question", text: "long one", turn: 61, attachments: [] });
+  await emit({ event: "answer_delta", text: "Part one ", turn: 61 });
+  await reset();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(100);
+  expect((await sent()).some((m) => m.cmd === "cancel"), "cancel sent");
+  await emit({ event: "answer_delta", text: "late chunk", turn: 61 });
+  await page.waitForTimeout(100);
+  expect(!(await page.locator(".answer-scroll").textContent()).includes("late chunk"), "late chunk ignored");
+});
+await test("skipped knowledge files stay visible after Ready", async () => {
+  await emit({ event: "warning", code: "knowledge_file", message: "Skipped broken.docx" });
+  await emit({ event: "status", state: "ready", text: "Ready" });
+  await page.locator(".notice", { hasText: "Some documents could not be used" }).waitFor();
+  await page.locator(".notice .icon-btn").click();
+});
+await test("an engine that cannot start is reported, not silent", async () => {
+  await page.evaluate(() => { window.__engineDown = true; });
+  await emit({ event: "engine_restarted" });
+  await page.locator(".status-text", { hasText: "could not start" }).waitFor();
+  await page.evaluate(() => { window.__engineDown = false; });
+  await emit({ event: "status", state: "ready", text: "Ready" });
+});
+
 await test("no console errors", async () => {
   expect(consoleErrors.length === 0, consoleErrors.join(" | "));
 });

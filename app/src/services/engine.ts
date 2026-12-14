@@ -5,7 +5,8 @@ import { listen } from "@tauri-apps/api/event";
 import type { ErrorCode } from "../shared/errors";
 
 export type EngineState = "starting" | "loading" | "learning" | "ready" | "recording" | "processing" | "error" | "idle";
-export type Attachment = { name: string; kind: string };
+/** `problem` is set when the file was not sent (unsupported, missing, too_large, unreadable). */
+export type Attachment = { name: string; kind: string; problem?: "unsupported" | "missing" | "too_large" | "unreadable" };
 export type SessionUsage = { input_tokens: number; output_tokens: number; cache_read_tokens: number; cost_usd: number | null };
 export type ClaudeStatus = { installed: boolean; logged_in: boolean; subscription: string | null; email: string | null };
 export type { ErrorCode };

@@ -52,6 +52,7 @@ def test_press_release_answers_recorded_audio_with_screenshot():
     live.recorder.feed(np.ones(800, np.float32))
     live.attach_image(b"png")
     live.press()
+    live.pressed_at -= 1  # held for a second
     live.recorder.feed(np.ones(1600, np.float32))
     live.release()  # submit runs inline in tests
     system, user, image = eng.assistant.provider.calls[-1]
@@ -85,3 +86,75 @@ def test_ai_check_reports_ok_and_failures():
     eng.assistant.provider = Broken()
     r = eng.test_ai()
     assert r["ok"] is False and r["code"] == "billing"
+
+
+def test_removing_all_knowledge_forgets_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEETING_COPILOT_DATA", str(tmp_path / "data"))
+    (tmp_path / "k.md").write_text("SECRET-PLAN-X is the codename.")
+    events = []
+    eng = Engine(lambda e, **f: events.append((e, f)))
+    eng.settings = Settings(knowledge=[str(tmp_path / "k.md")])
+    eng.assistant.provider = FakeProvider()
+    eng.learn()
+    assert "SECRET-PLAN-X" in eng.assistant.system
+    eng.settings = Settings(knowledge=[])
+    eng.learn()
+    assert "SECRET-PLAN-X" not in eng.assistant.system and eng.assistant.glossary == ""
+    assert ("warning", "no_knowledge") in [(e, f.get("code")) for e, f in events]
+    assert eng.assistant.answer("hi")  # still answers (general knowledge)
+
+
+
+def test_a_tap_on_the_hold_key_is_not_a_question():
+    events = []
+    eng = ready_engine(events)
+    eng.live.recorder.feed(np.ones(16000, np.float32))  # a second of meeting audio in the preroll
+    eng.live.press()
+    eng.live.release()
+    assert eng.assistant.provider.calls == [] and events[-1][1]["state"] == "ready"
+
+
+def test_typing_with_the_hold_key_does_not_cancel_the_running_answer():
+    eng = ready_engine()
+    conv = eng.assistant.conversation
+    turn = conv.next_turn()
+    eng.live.on_key(61, True)     # Option down ...
+    eng.live.on_key(14, None)     # ... + a letter: typing
+    eng.live.on_key(61, False)
+    assert conv.is_current(turn), "the answer that was streaming keeps going"
+
+
+def test_a_question_cancelled_while_waiting_never_answers():
+    eng = ready_engine()
+    conv = eng.assistant.conversation
+    ticket = conv.ticket()
+    eng.cancel()  # e.g. a newer question or Esc while this one was queued / transcribing
+    assert eng.assistant.ask_typed("old question", ticket=ticket) is None
+    assert eng.assistant.answer_audio(np.ones(800, np.float32), ticket=ticket) is None
+    assert eng.assistant.provider.calls == []
+
+
+def test_a_cancel_right_after_the_last_chunk_emits_nothing():
+    events = []
+    eng = ready_engine(events)
+    inner = eng.assistant.provider.ask
+
+    def ask_then_cancel(*a, **k):
+        out = inner(*a, **k)
+        eng.cancel()
+        return out
+    eng.assistant.provider.ask = ask_then_cancel
+    assert eng.assistant.answer("q") is None
+    assert "answer_done" not in [e for e, _ in events] and not eng.assistant.conversation.history
+
+
+def test_a_provider_that_cannot_be_set_up_replaces_the_old_one(monkeypatch):
+    from engine.ai.providers import claude_code
+    monkeypatch.setattr(claude_code, "find_claude", lambda configured="": None)
+    eng = ready_engine()
+    try:
+        eng.configure({"provider": "claude_code"})
+    except RuntimeError:
+        pass
+    r = eng.test_ai()
+    assert r["ok"] is False and r["code"] == "not_installed", r

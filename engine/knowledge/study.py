@@ -15,7 +15,10 @@ def cache_key(files):
     h = hashlib.sha256(LEARN_VERSION.encode())
     for f in files:
         h.update(Path(f).name.encode())
-        h.update(Path(f).read_bytes())
+        try:
+            h.update(Path(f).read_bytes())
+        except OSError:  # locked / no access: studied without it (load_or_learn reports it)
+            h.update(b"<unreadable>")
     return h.hexdigest()[:16]
 
 
@@ -40,14 +43,23 @@ class StudyCache:
     def __init__(self, root):
         self.root = Path(root)
 
-    def load_or_learn(self, files, learn, on_learning=None, relearn=False):
-        """learn(material) -> notes text (the AI call). on_learning(n_files, tokens) is told before studying."""
+    def load_or_learn(self, files, learn, on_learning=None, relearn=False, on_skip=None):
+        """learn(material) -> notes text (the AI call). on_learning(n_files, tokens) is told before studying.
+        A file that cannot be read (corrupt, encrypted, locked) is skipped and reported via on_skip(path, error)."""
         d = self.root / cache_key(files)
         notes_file, material_file = d / "notes.md", d / "knowledge.md"
         learned_now = False
         if relearn or not (notes_file.exists() and material_file.exists()):
             d.mkdir(parents=True, exist_ok=True)
-            material = "\n\n".join(f"# {f.name}\n{extract(f).strip()}" for f in files)
+            parts = []
+            for f in files:
+                try:
+                    parts.append(f"# {f.name}\n{extract(f).strip()}")
+                except Exception as e:  # one bad file must not block studying the others
+                    on_skip and on_skip(f, e)
+            if not parts:
+                raise RuntimeError("None of the knowledge files could be read.")
+            material = "\n\n".join(parts)
             material_file.write_text(material, encoding="utf-8")
             on_learning and on_learning(len(files), estimate_tokens(material))
             t = time.time()

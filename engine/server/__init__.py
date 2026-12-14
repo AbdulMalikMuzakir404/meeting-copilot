@@ -36,8 +36,11 @@ def main():
         if cmd not in HANDLERS:
             emit(ev.ERROR, message=f"unknown command {cmd!r}", code="unknown", cmd=cmd)
             continue
-        fn, background = HANDLERS[cmd]
-        if background:
+        fn, background, merge = HANDLERS[cmd]
+        if merge:
+            if not worker.submit_once(cmd, msg, lambda m, fn=fn: fn(engine, m, emit), merge):
+                logs.log.info("command %s merged into the queued one", cmd)
+        elif background:
             worker.submit(lambda fn=fn, msg=msg: fn(engine, msg, emit), cmd)
         else:
             try:

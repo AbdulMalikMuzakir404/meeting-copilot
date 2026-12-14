@@ -15,6 +15,10 @@ class Conversation:
         """A running answer sees a newer turn on its next delta and stops."""
         self.turn += 1
 
+    def ticket(self):
+        """Taken when a question is submitted; any cancel or newer question afterwards invalidates it."""
+        return self.turn
+
     def is_current(self, turn):
         return turn == self.turn
 

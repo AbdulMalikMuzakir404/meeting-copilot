@@ -2,7 +2,7 @@
 import type { Key } from "./i18n";
 
 export type ErrorCode = "auth" | "billing" | "rate_limit" | "network" | "timeout" | "not_logged_in" | "not_installed"
-  | "model" | "permission" | "no_knowledge" | "capture" | "unknown";
+  | "model" | "permission" | "no_knowledge" | "knowledge_file" | "capture" | "unknown";
 
 export type ErrorAction = "ai-settings" | "permissions" | "knowledge" | "retry" | "diagnostics";
 
@@ -18,6 +18,7 @@ export const ERROR_INFO: Record<ErrorCode, { title: Key; hint: Key; action: Erro
   permission: { title: "errPermission", hint: "errPermissionHint", action: "permissions" },
   capture: { title: "errCapture", hint: "errCaptureHint", action: "permissions" },
   no_knowledge: { title: "errNoKnowledge", hint: "errNoKnowledgeHint", action: "knowledge" },
+  knowledge_file: { title: "errKnowledgeFile", hint: "errKnowledgeFileHint", action: "knowledge" },
   unknown: { title: "errUnknown", hint: "errUnknownHint", action: "diagnostics" },
 };
 

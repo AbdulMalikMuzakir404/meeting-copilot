@@ -1,4 +1,4 @@
-import { Play, RefreshCw, X } from "lucide-react";
+import { LoaderCircle, Play, RefreshCw, X } from "lucide-react";
 import { pickPaths } from "../../../services/native";
 import { t } from "../../../shared/i18n";
 import { baseName, dirName, fileKind } from "../../../shared/config";
@@ -6,9 +6,9 @@ import { Field, Segmented } from "../../../shared/ui";
 import { KindIcon } from "../../overlay/KindIcon";
 import type { SectionProps } from "./types";
 
-type Props = SectionProps & { tokens: number | null; saving: boolean; onStudyAgain: () => void };
+type Props = SectionProps & { tokens: number | null; saving: boolean; learning: boolean; onStudyAgain: () => void };
 
-export function KnowledgeSection({ lang, s, set, update, tokens, saving, onStudyAgain }: Props) {
+export function KnowledgeSection({ lang, s, set, update, tokens, saving, learning, onStudyAgain }: Props) {
   const add = async (directory: boolean) => {
     const paths = await pickPaths(directory);
     update((x) => ({ ...x, knowledge: [...new Set([...x.knowledge, ...paths])] }));
@@ -40,8 +40,10 @@ export function KnowledgeSection({ lang, s, set, update, tokens, saving, onStudy
       )}
       <div className="kn-footer">
         <span className="muted">{tokens ? t(lang, "studied", { n: tokens.toLocaleString() }) : t(lang, "notStudied")}</span>
-        <button className="btn ghost sm" disabled={!s.knowledge.length || saving} onClick={onStudyAgain}>
-          {tokens ? <><RefreshCw size={13} /> {t(lang, "studyAgain")}</> : <><Play size={13} /> {t(lang, "startStudy")}</>}
+        {/* locked while studying, so repeated clicks cannot queue more studies */}
+        <button className="btn ghost sm" disabled={!s.knowledge.length || saving || learning} onClick={onStudyAgain}>
+          {learning ? <><LoaderCircle size={13} className="spin" /> {t(lang, "studyingNow")}</>
+            : tokens ? <><RefreshCw size={13} /> {t(lang, "studyAgain")}</> : <><Play size={13} /> {t(lang, "startStudy")}</>}
         </button>
       </div>
       <Field title={t(lang, "answerFrom")} desc={t(lang, "answerFromDesc")}>

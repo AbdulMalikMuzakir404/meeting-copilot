@@ -45,9 +45,18 @@ Three parts in one repository, talking over one small contract:
 | `permissions.rs` | macOS Screen Recording / Input Monitoring: status, request, open the Privacy pane, `restart_app` |
 | `logs.rs` | `app.log` next to `engine.log`, `app_info` (version, platform, log tail), `open_logs_folder` |
 
-Security: the CSP in `tauri.conf.json` allows only the app's own scripts/styles, `asset:` images and IPC; the asset
-scope is the app cache only (user files are allowed one by one via `allow_preview`); capabilities are `core`, `store`
-and `opener` for https links. `app/e2e/csp.check.mjs` renders the production build under that CSP.
+Security (the web view is treated as untrusted, in case of a future XSS):
+- CSP in `tauri.conf.json`: only the app's own scripts/styles, `asset:` images and IPC; `app/e2e/csp.check.mjs`
+  renders the production build under it. Capabilities: `core`, `store`, `opener` for https links.
+- API keys: the UI can save a key (`secret_set`) and ask whether one exists (`secret_status`) but never read it;
+  `engine_send` adds the keys to `configure` from the keychain (`with_keys`).
+- Asset scope is the app cache only; `allow_preview` admits existing image/video files one by one. Pastes are capped
+  at 25 MB.
+- Engine input: non-object commands are rejected; paths from the UI must be regular files under a size cap
+  (`checked_file`); broken attachments/knowledge files are skipped, not fatal (`tests/unit/test_security.py`, incl.
+  a 500-line fuzz test).
+- Claude Code runs with `--tools "" --safe-mode` and without API-key env vars, so text in documents or prompts
+  cannot run commands (unit test + real E2E `test_11_prompt_injection…`).
 
 ## app/src (React + TypeScript)
 
@@ -73,8 +82,8 @@ Commands (stdin, one JSON object per line, field `cmd`):
 
 | cmd | fields | effect |
 |---|---|---|
-| `configure` | `settings`, `keys` | apply settings, build provider + speech-to-text |
-| `learn` | `relearn?`, `capture?` | study knowledge (cached), load speech model, start capture → `status: ready` |
+| `configure` | `settings`, `keys` (added by the Rust shell) | apply settings, build provider + speech-to-text; runs in order with learn and answers |
+| `learn` | `relearn?`, `capture?` | study knowledge (cached; none = general answers), load speech model, start capture → `status: ready`. Repeats while one is queued are merged |
 | `ask` | `text`, `attachments?: paths[]` | typed prompt (+ pending screenshot) |
 | `ask_wav` | `path`, `image_path?` | spoken question from a WAV file (tests) |
 | `press` / `release` | — | hold-to-talk from the UI button (hotkeys do the same inside the engine) |

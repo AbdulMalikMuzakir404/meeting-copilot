@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
-import { secretGet, secretSet } from "../../../services/native";
+import { secretSet, secretStatus } from "../../../services/native";
 import { t, type Lang } from "../../../shared/i18n";
 
 /** API key input that writes straight to the OS keychain (never to settings.json). */
@@ -8,7 +8,7 @@ export function ApiKeyField({ lang, name }: { lang: Lang; name: "anthropic" | "o
   const [value, setValue] = useState("");
   const [saved, setSaved] = useState(false);
   const [shown, setShown] = useState(false);
-  useEffect(() => { secretGet(name).then((v) => setSaved(!!v)).catch(() => {}); }, [name]);
+  useEffect(() => { secretStatus(name).then(setSaved).catch(() => {}); }, [name]);
   const commit = async () => { if (value) { await secretSet(name, value); setSaved(true); setValue(""); } };
   return (
     <div className="api-key">

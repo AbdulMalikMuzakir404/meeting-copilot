@@ -22,12 +22,14 @@ export const STUB = (settings) => {
     convertFileSrc(p) { return "data:image/gif;base64,R0lGODlhAQABAAAAACw="; },
     async invoke(cmd, args) {
       window.__calls.push({ cmd, args: JSON.parse(JSON.stringify(args ?? {})) });
+      if (cmd === "engine_send" && window.__engineDown) throw "engine not running";
       if (cmd === "plugin:store|load") return 1;
       if (cmd === "plugin:store|get") return [settings, true];
       if (cmd === "plugin:event|listen") { window.__handlers[args.event] = cbs[args.handler]; return n++; }
       if (cmd === "pick_paths") return args.directory ? window.__pick.folders : window.__pick.files;
       if (cmd === "capture_screen") return "/tmp/shot.png";
-      if (cmd === "secret_get") return null;
+      if (cmd === "secret_status") return false;
+      if (cmd === "secret_get") throw new Error("the UI must never read API keys");
       if (cmd === "permissions_status") return window.__perms;
       if (cmd === "request_permission") return false;
       if (cmd === "app_info") return { version: "0.1.0", os: "macos", arch: "aarch64", app_log: "1700000000 engine started /Users/jane.doe/x key sk-ant-api03-ABCDEFGHIJKL" };

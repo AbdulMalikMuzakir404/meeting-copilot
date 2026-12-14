@@ -22,4 +22,7 @@ def read_commands(stream=None):
         except ValueError:
             yield None, {"error": "invalid JSON command"}
             continue
-        yield msg.get("cmd"), msg
+        if not isinstance(msg, dict) or not isinstance(msg.get("cmd"), str):
+            yield None, {"error": "a command must be a JSON object with a string \"cmd\""}
+            continue
+        yield msg["cmd"], msg

@@ -17,7 +17,7 @@ RULES = [
     (NETWORK, ("APIConnectionError", "ConnectionError", "ConnectError"), ("connection", "network", "name resolution",
                                                                            "nodename nor servname", "unreachable")),
     (MODEL, ("NotFoundError",), ("model not found", "not_found_error", "does not exist", "unknown model", "invalid model")),
-    (PERMISSION, (), ("input monitoring", "screen & system audio", "screen recording", "permission")),
+    (PERMISSION, (), ("input monitoring", "screen & system audio", "screen recording", "declined tccs")),
     (NO_KNOWLEDGE, (), ("no knowledge", "knowledge not loaded")),
 ]
 

@@ -24,12 +24,12 @@ const SECTIONS: { id: Section; key: Key; icon: typeof Cpu }[] = [
 ];
 
 type Props = {
-  initial: AppSettings; claude: ClaudeStatus | null; knowledgeTokens: number | null;
+  initial: AppSettings; claude: ClaudeStatus | null; knowledgeTokens: number | null; learning: boolean;
   dropped: string[]; onDroppedUsed: () => void; onClose: () => void; onSave: (s: AppSettings, relearn?: boolean) => Promise<void>;
   startSection?: Section; onCopyDiagnostics: () => Promise<void>; onRunSetup: () => void;
 };
 
-export default function SettingsPanel({ initial, claude, knowledgeTokens, dropped, onDroppedUsed, onClose, onSave,
+export default function SettingsPanel({ initial, claude, knowledgeTokens, learning, dropped, onDroppedUsed, onClose, onSave,
                                         startSection, onCopyDiagnostics, onRunSetup }: Props) {
   const [s, setS] = useState(initial);
   const [section, setSection] = useState<Section>(startSection ?? "general");
@@ -46,7 +46,10 @@ export default function SettingsPanel({ initial, claude, knowledgeTokens, droppe
     onDroppedUsed();
   }, [dropped, onDroppedUsed]);
 
-  const save = async (relearn = false) => { setSaving(true); await onSave(s, relearn); setSaving(false); };
+  const save = async (relearn = false) => {
+    setSaving(true);
+    try { await onSave(s, relearn); } finally { setSaving(false); }
+  };
 
   return (
     <div className="settings-shell">
@@ -65,7 +68,7 @@ export default function SettingsPanel({ initial, claude, knowledgeTokens, droppe
         {section === "general" && <GeneralSection {...sectionProps} onCopyDiagnostics={onCopyDiagnostics} onRunSetup={onRunSetup} />}
         {section === "ai" && <AiSection {...sectionProps} claude={claude} />}
         {section === "languages" && <LanguagesSection {...sectionProps} />}
-        {section === "knowledge" && <KnowledgeSection {...sectionProps} tokens={knowledgeTokens} saving={saving}
+        {section === "knowledge" && <KnowledgeSection {...sectionProps} tokens={knowledgeTokens} saving={saving} learning={learning}
                                                       onStudyAgain={() => save(true)} />}
         {section === "shortcuts" && <ShortcutsSection {...sectionProps} />}
         {section === "speech" && <SpeechSection {...sectionProps} />}

@@ -1,7 +1,12 @@
 """Live input during a meeting: hold-to-talk on system audio, global hotkeys, and the pending screenshot."""
+import time
+
 from .. import events as ev
 from ..capture import make_capture
 from ..speech import Recorder
+
+
+MIN_HOLD_S = 0.3  # shorter holds are taps or slips, not questions
 
 
 class LiveInput:
@@ -12,6 +17,7 @@ class LiveInput:
         self.recorder = Recorder()
         self.capture, self.image = None, None
         self.hold_key, self.shot_key = 61, 54
+        self.pressed_at = 0.0
 
     def start(self, hold_key, shot_key):
         self.stop()
@@ -41,14 +47,21 @@ class LiveInput:
     def press(self):
         if not self.can_listen() or self.recorder.recording:
             return
-        self.cancel()
+        # the running answer is only cancelled on release: this press may turn out to be typing (Option+letter)
+        self.pressed_at = time.monotonic()
         self.recorder.start()
         self.emit(ev.STATUS, state=ev.RECORDING, text="Listening… release to send")
 
     def release(self):
         if not self.recorder.recording:
             return
-        audio, image = self.recorder.stop(), self.take_image()
+        held = time.monotonic() - self.pressed_at
+        audio = self.recorder.stop()
+        if held < MIN_HOLD_S:
+            self.emit(ev.STATUS, state=ev.READY, text="Hold the key while the question is asked")
+            return
+        self.cancel()
+        image = self.take_image()
         self.emit(ev.STATUS, state=ev.PROCESSING, text="Transcribing…")
         self.on_spoken(audio, image)
 

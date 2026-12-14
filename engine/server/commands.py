@@ -1,31 +1,50 @@
 """Command registry: each protocol command maps to one small handler. To add a command, add a function
 decorated with @command("name") (background=True for anything slow) and document it in ARCHITECTURE.md."""
+import threading
 from pathlib import Path
 
 from .. import events as ev
+from ..errors import classify
 
-HANDLERS = {}  # name -> (fn(engine, msg, emit), background)
+HANDLERS = {}  # name -> (fn(engine, msg, emit), background, merge or None)
+MAX_IMAGE_BYTES = 30 * 1024 * 1024
 
 
-def command(name, background=False):
+def command(name, background=False, merge=None):
+    """merge(waiting_msg, new_msg): repeated requests while one is still queued are folded into it."""
     def register(fn):
-        HANDLERS[name] = (fn, background)
+        HANDLERS[name] = (fn, background, merge)
         return fn
     return register
+
+
+def checked_file(path, max_bytes):
+    """A path the UI sent: must be an existing regular file of sane size (not a folder, device or huge file)."""
+    p = Path(str(path)).expanduser()
+    if not p.is_file():
+        raise ValueError(f"Not a file: {p.name or path}")
+    if p.stat().st_size > max_bytes:
+        raise ValueError(f"{p.name} is too large ({p.stat().st_size // 1_000_000} MB)")
+    return p
 
 
 def _image(msg):
     """Screenshot bytes, read when the command arrives (the file may be replaced later)."""
     path = msg.get("path") or msg.get("image_path")
-    return Path(path).read_bytes() if path else None
+    return checked_file(path, MAX_IMAGE_BYTES).read_bytes() if path else None
 
 
-@command("configure")
+def _merge_learn(new, older):
+    """The newer learn request keeps its own fields; "study again" from any merged request still counts."""
+    new["relearn"] = bool(new.get("relearn") or older.get("relearn"))
+
+
+@command("configure", background=True)  # in order with learn/answers: never swaps settings mid-study
 def configure(engine, msg, emit):
     engine.configure(msg.get("settings"), msg.get("keys"))
 
 
-@command("learn", background=True)
+@command("learn", background=True, merge=_merge_learn)
 def learn(engine, msg, emit):
     engine.learn(msg.get("relearn", False))
     engine.warm_up_stt()
@@ -37,15 +56,19 @@ def learn(engine, msg, emit):
 @command("ask")
 def ask(engine, msg, emit):
     engine.cancel()
-    text, files = msg.get("text", ""), msg.get("attachments") or []
-    engine.submit(lambda: engine.ask_typed(text, files))
+    text, files = str(msg.get("text") or ""), msg.get("attachments") or []
+    if not isinstance(files, list):
+        raise ValueError("attachments must be a list of paths")
+    ticket = engine.assistant.conversation.ticket()
+    engine.submit(lambda: engine.ask_typed(text, files, ticket))
 
 
 @command("ask_wav")
 def ask_wav(engine, msg, emit):
     engine.cancel()
-    path, png = msg["path"], _image({"path": msg.get("image_path")})
-    engine.submit(lambda: engine.answer_wav(path, png))
+    path, png = checked_file(msg["path"], 200 * 1024 * 1024), _image({"path": msg.get("image_path")})
+    ticket = engine.assistant.conversation.ticket()
+    engine.submit(lambda: engine.answer_wav(path, png, ticket))
 
 
 @command("claude_status", background=True)
@@ -53,9 +76,15 @@ def claude_status(engine, msg, emit):
     emit(ev.CLAUDE_STATUS, **engine.claude_status())
 
 
-@command("claude_login", background=True)
+@command("claude_login")
 def claude_login(engine, msg, emit):
-    emit(ev.CLAUDE_STATUS, **engine.claude_login())
+    """The browser login can take minutes: run it on its own thread so answers and settings are not blocked."""
+    def run():
+        try:
+            emit(ev.CLAUDE_STATUS, **engine.claude_login())
+        except Exception as e:
+            emit(ev.ERROR, message=str(e), code=classify(e), cmd="claude_login")
+    threading.Thread(target=run, daemon=True).start()
 
 
 @command("press")

@@ -7,7 +7,8 @@ export const captureScreen = () => invoke<string>("capture_screen");
 export const pickPaths = (directory: boolean) => invoke<string[]>("pick_paths", { directory });
 export const saveTemp = (bytes: number[], ext: string) => invoke<string>("save_temp", { bytes, ext });
 export const setPrivate = (on: boolean) => invoke("set_private", { on });
-export const secretGet = (name: string) => invoke<string | null>("secret_get", { name });
+/** Whether a key is saved. Keys can be written but never read back by the UI (Rust adds them to `configure`). */
+export const secretStatus = (name: "anthropic" | "openai") => invoke<boolean>("secret_status", { name });
 export const secretSet = (name: string, value: string) => invoke("secret_set", { name, value });
 
 /** Let the UI show thumbnails of user files (the asset scope is otherwise the app cache only). */

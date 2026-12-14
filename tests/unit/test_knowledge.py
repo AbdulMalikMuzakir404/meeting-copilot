@@ -56,3 +56,13 @@ def test_study_cache_learns_once(tmp_path):
     second = cache.load_or_learn([tmp_path / "k.md"], lambda m: calls.append(m) or "never")
     assert first.learned_now and not second.learned_now and len(calls) == 1
     assert second.glossary == "WeakMap" and "WeakMap dipakai." in second.material
+
+
+def test_one_unreadable_file_does_not_block_the_others(tmp_path):
+    from engine.knowledge.study import StudyCache
+    good, bad = tmp_path / "good.md", tmp_path / "broken.docx"
+    good.write_text("WeakMap is used for sessions.")
+    bad.write_bytes(b"this is not a zip/docx")
+    skipped = []
+    study = StudyCache(tmp_path / "cache").load_or_learn([bad, good], lambda m: "notes", on_skip=lambda f, e: skipped.append(f.name))
+    assert skipped == ["broken.docx"] and "WeakMap" in study.material

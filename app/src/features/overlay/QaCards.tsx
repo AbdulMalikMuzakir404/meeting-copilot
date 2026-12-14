@@ -1,4 +1,4 @@
-import { t, type Lang } from "../../shared/i18n";
+import { t, type Key, type Lang } from "../../shared/i18n";
 import type { Asked } from "../../state/useEngineSession";
 import { AnswerText } from "./AnswerText";
 import { KindIcon } from "./KindIcon";
@@ -13,7 +13,12 @@ export function QaCards({ lang, asked, answer, busy }: { lang: Lang; asked: Aske
             <div className="question-text">{asked.text}</div>
             {asked.attachments.length > 0 && (
               <div className="mini-chips">
-                {asked.attachments.map((a, i) => <span key={i} className="mini-chip"><KindIcon kind={a.kind} />{a.name}</span>)}
+                {asked.attachments.map((a, i) => (
+                  <span key={i} className={`mini-chip ${a.problem ? "skipped" : ""}`}
+                        title={a.problem ? t(lang, `att_${a.problem}` as Key) : undefined}>
+                    <KindIcon kind={a.kind} />{a.problem ? <s>{a.name}</s> : a.name}{a.problem && <em> · {t(lang, `att_${a.problem}` as Key)}</em>}
+                  </span>
+                ))}
               </div>
             )}
           </>

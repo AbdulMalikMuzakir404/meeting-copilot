@@ -46,6 +46,15 @@ def system_prompt(notes, knowledge, answer_language, mode="full"):
     return "\n\n".join(parts)
 
 
+def general_prompt(answer_language):
+    """No documents added: answer from general knowledge, carefully."""
+    rules = ANSWER_INSTRUCTIONS.format(language_rule=language_rule(answer_language)).replace(
+        "- Use ONLY facts from the material or the screenshot. If something is not there, say so plainly and\n"
+        "  suggest a safe, honest answer. Never invent numbers.",
+        "- No documents were added: answer from general knowledge and say so when unsure. Never invent numbers.")
+    return rules
+
+
 def user_message(question, history, has_image, extra_text="", typed=False):
     hist = "".join(f"Q: {q}\nA: {a}\n\n" for q, a in history)
     who = "Presenter typed" if typed else "Participant asked"
