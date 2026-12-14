@@ -48,7 +48,7 @@ Task {
         stream = s
         FileHandle.standardError.write("syscap: capturing system audio\n".data(using: .utf8)!)
     } catch {
-        fail("syscap: \(error.localizedDescription)\nGive Terminal the 'Screen & System Audio Recording' permission in System Settings > Privacy & Security, then restart Terminal.")
+        fail("syscap: \(error.localizedDescription)")
     }
 }
 // Global hold keys: listen-only tap on modifier changes; each event for a watched key flips its state.

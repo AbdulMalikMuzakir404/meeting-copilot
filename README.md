@@ -26,6 +26,9 @@ question and shows you a short answer from *your* material.
    [OpenAI](https://platform.openai.com) API key and test it, allow **Screen & System Audio Recording** (to hear the
    meeting) and **Input Monitoring** (for the hold key), add your documents and try a first question.
 
+**Permissions keep turning off?** Each beta update is a new build to macOS, so it may ask again. If System Settings
+lists an entry called **app** (from v0.1.0), select it, click **−**, then allow **Meeting Copilot**.
+
 Something not working? **Settings → General → Copy diagnostics** and paste it into an
 [issue](https://github.com/AbdulMalikMuzakir404/meeting-copilot/issues). It leaves out your questions, answers and keys
 and hides file paths; have a quick look before posting.
@@ -66,6 +69,9 @@ scripts/       build and test runners
 cd app && VITE_PUBLIC_BUILD=1 bun run tauri build    # → src-tauri/target/release/bundle/dmg/
 ```
 `VITE_PUBLIC_BUILD=1` hides the Claude-subscription provider, which is meant for personal builds only.
+
+Rebuilding often on your own Mac? Run `./scripts/sign_identity.sh` once and build with
+`APPLE_SIGNING_IDENTITY="Meeting Copilot Local"`, so macOS keeps the permissions between builds.
 
 ## Contributing
 

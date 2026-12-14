@@ -8,7 +8,7 @@ LOG="$(mktemp -t mc-e2e).jsonl"
 export PATH="$HOME/.cargo/bin:$PATH"
 fail() { echo "  ✗ $1"; tail -5 "$LOG" 2>/dev/null | cut -c1-200; cleanup; exit 1; }
 cleanup() {
-  pkill -f "target/debug/app" 2>/dev/null; pkill -f "tauri dev" 2>/dev/null
+  pkill -f "target/debug/meeting-copilot" 2>/dev/null; pkill -f "tauri dev" 2>/dev/null
   pkill -f "app/node_modules/.bin/vite" 2>/dev/null; sleep 4
 }
 wait_for() {  # wait_for <regex> <seconds>

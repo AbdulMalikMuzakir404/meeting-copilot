@@ -40,9 +40,11 @@ class MacCapture:
                 kind, code = msg.split()
                 self.on_key(int(code), None if kind == "KEY_OTHER" else kind == "KEY_DOWN")
             elif "NO_HOTKEY" in msg:
-                self.on_error("hotkeys", "Global keys are off: allow Input Monitoring for this app in System Settings.")
+                self.on_error("hotkeys", "Global keys are off: allow Input Monitoring for Meeting Copilot in System "
+                                         "Settings → Privacy & Security.")
             elif "capturing" not in msg and "hotkeys active" not in msg and msg:
-                self.on_error("audio", msg)
+                self.on_error("audio", "Meeting audio cannot be captured: allow Screen & System Audio Recording for "
+                                       f"Meeting Copilot, then restart the app. ({msg.removeprefix('syscap: ')})")
 
     def stop(self):
         if self.proc.poll() is None:

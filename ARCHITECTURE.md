@@ -118,3 +118,8 @@ UI E2E (Playwright) + frontend layer rules + public-build and CSP checks, the fu
 - `packaging/icon/make_icon.py` draws the app icon; `bunx tauri icon` generates every size.
 - `VITE_PUBLIC_BUILD=1` hides the Claude-subscription provider (Anthropic does not allow third-party apps to offer
   claude.ai login without approval).
+- macOS identity: the executable is `Contents/MacOS/Meeting Copilot` (`mainBinaryName`) and the whole bundle is
+  signed (`bundle.macOS.signingIdentity`, ad hoc by default) so privacy settings show "Meeting Copilot" with its icon.
+  Ad-hoc grants only match that exact build. `scripts/sign_identity.sh` creates a local self-signed certificate;
+  with `APPLE_SIGNING_IDENTITY="Meeting Copilot Local"` the app and helpers (`syscap`, engine) keep one identity, so
+  permissions survive rebuilds on that Mac. `Info.plist` adds the screen-capture usage text.
