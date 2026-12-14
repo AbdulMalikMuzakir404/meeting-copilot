@@ -32,6 +32,7 @@ step-by-step recipes (new AI provider, new platform, new command, new settings p
 | `cd app && VITE_PUBLIC_BUILD=1 bunx vite build && node e2e/public.e2e.mjs && node e2e/csp.check.mjs` | public build + production CSP | same |
 | `cd app/src-tauri && cargo test` | Rust tests | nothing |
 | `uv run pytest -m e2e` | engine end-to-end through a real AI | Claude Code logged in, macOS `say` |
+| `MEETING_COPILOT_ENGINE_BIN=$PWD/dist/engine/meeting-copilot-engine uv run pytest -m e2e` | the same, against the frozen engine (after `./scripts/build_engine.sh`) | same |
 | `./scripts/e2e_app.sh` | full app: Tauri + audio + hotkey + AI | a Mac with the permissions above |
 | `./scripts/test_all.sh` | everything | all of the above |
 

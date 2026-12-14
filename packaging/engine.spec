@@ -19,7 +19,9 @@ a = Analysis(
     pathex=[".."],
     datas=datas, binaries=binaries, hiddenimports=hiddenimports,
     # torch is pulled in by mlx-whisper's install requirements but never imported at runtime: keep it out (−566 MB)
-    excludes=["torch", "torchvision", "torchaudio", "sympy", "tkinter", "matplotlib", "IPython", "pytest", "PyInstaller"],
+    excludes=["torch", "torchvision", "torchaudio", "sympy", "tkinter", "matplotlib", "IPython", "pytest", "PyInstaller",
+              # only used by mlx-whisper's word timestamps (stubbed in engine_main.py) and the optional HF accelerator
+              "numba", "llvmlite", "scipy", "hf_xet"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

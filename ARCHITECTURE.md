@@ -111,7 +111,8 @@ UI E2E (Playwright) + frontend layer rules + public-build and CSP checks, the fu
 ## Packaging
 
 - `packaging/engine.spec` + `scripts/build_engine.sh`: PyInstaller onedir build of the engine → `dist/engine/`
-  (torch is excluded: mlx-whisper never imports it). Symlinks are flattened at build time because Tauri copies
+  (torch is excluded: mlx-whisper never imports it; numba/llvmlite/scipy are excluded too — mlx-whisper needs them
+  only for word timestamps, and `packaging/engine_main.py` stubs them so its import still works). Symlinks are flattened at build time because Tauri copies
   resources without them; MLX's `mlx.metallib` is moved next to the root `libmlx.dylib` that gets loaded.
 - `app/src-tauri/tauri.conf.json` bundles `dist/engine/` as the `engine/` resource; `engine.rs` runs it in release
   builds and `uv run python -m engine` in development.

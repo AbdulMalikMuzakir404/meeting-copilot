@@ -24,7 +24,10 @@ if not shutil.which("say"):
 class EngineProc:
     def __init__(self, data_dir):
         env = {**os.environ, "MEETING_COPILOT_DATA": str(data_dir)}
-        self.p = subprocess.Popen([sys.executable, "-m", "engine"], cwd=ROOT, env=env, text=True,
+        # MEETING_COPILOT_ENGINE_BIN=dist/engine/meeting-copilot-engine runs the same tests against the frozen build
+        cmd = [os.environ["MEETING_COPILOT_ENGINE_BIN"]] if os.environ.get("MEETING_COPILOT_ENGINE_BIN") \
+            else [sys.executable, "-m", "engine"]
+        self.p = subprocess.Popen(cmd, cwd=ROOT, env=env, text=True,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.events, self.seen = queue.Queue(), []
         threading.Thread(target=self._read, daemon=True).start()
