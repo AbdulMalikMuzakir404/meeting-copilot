@@ -6,7 +6,7 @@ on:
 
 jobs:
   test:
-    runs-on: macos-14   # Apple Silicon: the engine's speech stack (MLX) needs it
+    runs-on: macos-latest   # Apple Silicon: the engine's speech stack (MLX) needs it
     steps:
       - uses: actions/checkout@v4
 

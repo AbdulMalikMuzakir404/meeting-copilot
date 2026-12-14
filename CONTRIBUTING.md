@@ -34,7 +34,7 @@ step-by-step recipes (new AI provider, new platform, new command, new settings p
 | `./scripts/e2e_app.sh` | full app: Tauri + audio + hotkey + AI | a Mac with the permissions above |
 | `./scripts/test_all.sh` | everything | all of the above |
 
-CI runs the first three on every pull request. Please run the last ones locally when you touch the engine, capture
+CI (GitHub Actions, macOS Apple Silicon) runs the first three on every pull request. Please run the last ones locally when you touch the engine, capture
 or the Rust shell.
 
 ## Pull requests
