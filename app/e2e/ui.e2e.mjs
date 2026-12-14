@@ -71,6 +71,7 @@ await test("hold button press/release sends press and release", async () => {
   await page.mouse.move(box.x + 20, box.y + 20);
   await page.mouse.down();
   await emit({ event: "status", state: "recording", text: "" });
+  await page.locator(".hold-btn.recording").waitFor();  // release only once the UI shows recording (slow CI runners)
   await page.mouse.up();
   const cmds = (await sent()).map((m) => m.cmd);
   expect(cmds.includes("press") && cmds.includes("release"), `got ${cmds}`);
