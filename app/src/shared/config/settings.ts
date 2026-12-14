@@ -16,8 +16,12 @@ export type AppSettings = {
   private_overlay: boolean;
 };
 
+/** Public builds (VITE_PUBLIC_BUILD=1) hide the Claude-subscription provider: Anthropic's terms do not allow
+ *  third-party apps to offer claude.ai login without approval. Personal builds keep it. */
+export const PUBLIC_BUILD = import.meta.env.VITE_PUBLIC_BUILD === "1";
+
 export const DEFAULTS: AppSettings = {
-  provider: "claude_code",
+  provider: PUBLIC_BUILD ? "anthropic" : "claude_code",
   model: "claude-opus-5-5",
   effort: "low",
   meeting_language: "auto",

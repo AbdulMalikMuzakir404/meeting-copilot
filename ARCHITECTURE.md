@@ -94,3 +94,14 @@ States: `starting, loading, learning, ready, recording, processing, error`. Type
 
 `./scripts/test_all.sh` runs everything: engine unit + architecture rules, engine E2E on the Claude subscription,
 UI E2E (Playwright) + frontend layer rules, the full-app smoke test (Tauri + audio + hotkey + Claude), Rust tests.
+
+## Packaging
+
+- `packaging/engine.spec` + `scripts/build_engine.sh`: PyInstaller onedir build of the engine → `dist/engine/`
+  (torch is excluded: mlx-whisper never imports it). Symlinks are flattened at build time because Tauri copies
+  resources without them; MLX's `mlx.metallib` is moved next to the root `libmlx.dylib` that gets loaded.
+- `app/src-tauri/tauri.conf.json` bundles `dist/engine/` as the `engine/` resource; `engine.rs` runs it in release
+  builds and `uv run python -m engine` in development.
+- `packaging/icon/make_icon.py` draws the app icon; `bunx tauri icon` generates every size.
+- `VITE_PUBLIC_BUILD=1` hides the Claude-subscription provider (Anthropic does not allow third-party apps to offer
+  claude.ai login without approval).

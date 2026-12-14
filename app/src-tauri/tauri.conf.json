@@ -45,6 +45,14 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "resources": {
+      "../../dist/engine/": "engine/"
+    },
+    "category": "Productivity",
+    "shortDescription": "Live meeting assistant",
+    "macOS": {
+      "minimumSystemVersion": "13.0"
+    }
   }
 }

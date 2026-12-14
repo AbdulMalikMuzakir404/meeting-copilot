@@ -2,7 +2,7 @@ import { Check } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { send, type ClaudeStatus } from "../../../services/engine";
 import { t, type Key, type Lang } from "../../../shared/i18n";
-import { EFFORTS, MODELS, type Provider } from "../../../shared/config";
+import { EFFORTS, MODELS, PUBLIC_BUILD, type Provider } from "../../../shared/config";
 import { Field, OptionCard, Segmented, Select } from "../../../shared/ui";
 import { ApiKeyField } from "../widgets/ApiKeyField";
 import type { SectionProps } from "./types";
@@ -29,10 +29,12 @@ export function AiSection({ lang, s, set, update, claude }: SectionProps & { cla
     <>
       <Field title={t(lang, "provider")}>
         <div className="cards">
-          <OptionCard selected={s.provider === "claude_code"} onSelect={() => choose("claude_code")}
-                      title={t(lang, "claudeSub")} desc={t(lang, "claudeSubDesc")}>
-            <ClaudeBadge lang={lang} claude={claude} />
-          </OptionCard>
+          {(!PUBLIC_BUILD || s.provider === "claude_code") && (
+            <OptionCard selected={s.provider === "claude_code"} onSelect={() => choose("claude_code")}
+                        title={t(lang, "claudeSub")} desc={t(lang, "claudeSubDesc")}>
+              <ClaudeBadge lang={lang} claude={claude} />
+            </OptionCard>
+          )}
           <OptionCard selected={s.provider === "anthropic"} onSelect={() => choose("anthropic")}
                       title={t(lang, "anthropicApi")} desc={t(lang, "anthropicApiDesc")}>
             {s.provider === "anthropic" && <ApiKeyField lang={lang} name="anthropic" />}

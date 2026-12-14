@@ -28,3 +28,14 @@ tests/         unit/ (incl. architecture rules) and e2e/
 scripts/       build and test runners
 ```
 See [ARCHITECTURE.md](ARCHITECTURE.md) for modules, rules, the app↔engine protocol and how to extend it.
+
+## Build an installer (macOS)
+
+```bash
+./scripts/build_engine.sh                       # frozen engine → dist/engine (no Python needed on the user's Mac)
+cd app && bun run tauri build                    # → src-tauri/target/release/bundle/dmg/*.dmg
+VITE_PUBLIC_BUILD=1 bun run tauri build          # public build: hides the Claude-subscription provider
+```
+Notes: the build has no Apple Developer signature yet, so on first open users go to System Settings → Privacy &
+Security → Open Anyway. First launch compiles Metal shaders (~40 s, once); later launches take a few seconds.
+The speech model (~1.6 GB) downloads on first use.

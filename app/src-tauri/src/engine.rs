@@ -23,12 +23,23 @@ fn find_uv() -> String {
         .unwrap_or_else(|| "uv".into())
 }
 
+/// How to launch the engine: from the repo with uv in development, the bundled frozen binary in release builds.
+fn engine_command(app: &AppHandle) -> Result<Command, String> {
+    if cfg!(debug_assertions) {
+        let mut cmd = Command::new(find_uv());
+        cmd.args(["run", "--quiet", "python", "-m", "engine"]).current_dir(repo_root());
+        return Ok(cmd);
+    }
+    let dir = app.path().resource_dir().map_err(|e| e.to_string())?.join("engine");
+    let exe = dir.join(if cfg!(windows) { "meeting-copilot-engine.exe" } else { "meeting-copilot-engine" });
+    let mut cmd = Command::new(exe);
+    cmd.current_dir(dir);
+    Ok(cmd)
+}
+
 /// Starts the engine and a reader thread that emits every stdout line as the "engine" event.
 pub fn start(app: &AppHandle) -> Result<(), String> {
-    // shortcut: dev runs the engine from the repo with uv; the bundled PyInstaller sidecar comes with packaging.
-    let mut child = Command::new(find_uv())
-        .args(["run", "--quiet", "python", "-m", "engine"])
-        .current_dir(repo_root())
+    let mut child = engine_command(app)?
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
