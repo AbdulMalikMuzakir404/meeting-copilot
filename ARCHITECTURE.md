@@ -15,6 +15,8 @@ Three parts in one repository, talking over one small contract:
 |---|---|---|
 | `config.py` | `Settings`, data dir (`MEETING_COPILOT_DATA`), `SAMPLE_RATE` | — |
 | `events.py` | event + state names (the protocol vocabulary) | — |
+| `errors.py` | `classify(exc)` → stable error code (`auth`, `billing`, `rate_limit`, `network`, `timeout`, …) | — |
+| `logs.py` | `engine.log` in `<data dir>/logs` (rotating); never question/answer text, documents or keys | — |
 | `knowledge/` | collect files (`files.py`), convert to compact Markdown (`extract.py`), study once + cache (`study.py`) | config, events |
 | `ai/` | `Provider` interface (`base.py`), prompts, `registry.py`, providers: `claude_code` (subscription), `anthropic`, `openai` | config, events |
 | `speech/` | hold-to-talk `Recorder`, `STT` facade, backends (mlx / faster-whisper / OpenAI), `read_wav` | config, events |
@@ -22,7 +24,7 @@ Three parts in one repository, talking over one small contract:
 | `capture/` | platform audio + global hotkeys (`base.Capture`; `mac.py`) | config, events |
 | `session/` | one meeting: `Conversation`, `UsageMeter`, `Assistant` (answering), `LiveInput` (hold-to-talk, screenshot) | leaves |
 | `engine.py` | `Engine` facade: wires settings → provider/STT → knowledge → session | everything above |
-| `server/` | transport only: `protocol.py` (JSON lines), `worker.py` (job queue), `commands.py` (registry) | `engine`, `events` |
+| `server/` | transport only: `protocol.py` (JSON lines), `worker.py` (job queue), `commands.py` (registry) | `engine`, `events`, `errors`, `logs` |
 
 **Rules** (enforced by `tests/unit/test_architecture.py`):
 - the leaves (`knowledge`, `ai`, `speech`, `attachments`, `capture`) never import each other; cross-module needs are
@@ -34,12 +36,18 @@ Three parts in one repository, talking over one small contract:
 | Module | Job |
 |---|---|
 | `lib.rs` | builder wiring only (plugins, state, setup, command list, exit) |
-| `engine.rs` | spawn the engine, `engine_send`, forward events, E2E log hook, shutdown |
+| `engine.rs` | spawn the engine, `engine_send`, forward events, E2E log hook, shutdown, restart after a crash (max 3/min) |
 | `window.rs` | floating level (incl. full-screen Spaces on macOS), placement on the cursor's display, `set_private` |
 | `screen.rs` | `capture_screen` (without the overlay in it) |
 | `dialog.rs` | `pick_paths` (standalone panel; drops the overlay below it while open) |
 | `secrets.rs` | `secret_get` / `secret_set` (OS keychain) |
-| `files.rs` | cache paths, `save_temp`, `sanitize_ext` |
+| `files.rs` | cache paths, `save_temp`, `sanitize_ext`, `allow_preview` (adds one user file to the asset scope) |
+| `permissions.rs` | macOS Screen Recording / Input Monitoring: status, request, open the Privacy pane, `restart_app` |
+| `logs.rs` | `app.log` next to `engine.log`, `app_info` (version, platform, log tail), `open_logs_folder` |
+
+Security: the CSP in `tauri.conf.json` allows only the app's own scripts/styles, `asset:` images and IPC; the asset
+scope is the app cache only (user files are allowed one by one via `allow_preview`); capabilities are `core`, `store`
+and `opener` for https links. `app/e2e/csp.check.mjs` renders the production build under that CSP.
 
 ## app/src (React + TypeScript)
 
@@ -47,11 +55,13 @@ Three parts in one repository, talking over one small contract:
 |---|---|
 | `app/` | composition root (`App.tsx`) + global styles (`styles/tokens.css`, `base.css`) |
 | `services/` | the only code that calls Tauri: `engine.ts` (typed commands/events), `native.ts`, `settingsStore.ts` |
-| `state/` | hooks: `useEngineSession` (status, question, answer stream, usage, Claude status), `useAttachments` |
+| `state/` | hooks: `useEngineSession` (status, answer stream, usage, notices, AI test, restart), `useAttachments`, `usePermissions`; `diagnostics.ts` |
 | `shared/config/` | settings type + defaults, models, keys, languages, file helpers |
+| `shared/errors.ts` | engine error code → i18n title, hint and the action that fixes it |
 | `shared/i18n/` | `t()`, `en.ts` (source of keys), `id.ts` |
 | `shared/ui/` | app-agnostic controls: `Select`, `Switch`, `Segmented`, `Field`, `OptionCard` + `ui.css` |
-| `features/overlay/` | the meeting overlay: `TopBar`, `QaCards`, `AttachmentChips`, `Composer`, `ActionBar` |
+| `features/overlay/` | the meeting overlay: `TopBar`, `QaCards`, `AttachmentChips`, `Composer`, `ActionBar`, `NoticeCard` + `PermissionBanner` |
+| `features/onboarding/` | first-run wizard (`Onboarding` + `steps/*`): welcome, connect AI, permissions, knowledge, try it |
 | `features/settings/` | `SettingsPanel` + `sections/*` (one per page) + `widgets/*` |
 
 **Rules** (enforced by `app/e2e/architecture.check.mjs`): only `services/` calls Tauri; `shared/` imports nothing from
@@ -71,11 +81,14 @@ Commands (stdin, one JSON object per line, field `cmd`):
 | `attach_image` / `clear_image` | `path` | screenshot for the next question |
 | `cancel` | — | stop the running answer |
 | `claude_status` / `claude_login` | — | Claude Code (subscription) state / login |
+| `test_ai` | — | tiny round-trip to the configured AI → `ai_test{ok,code?,message?}` |
+| `diagnostics` | — | tail of `engine.log` → `diagnostics{log}` |
 | `shutdown` | — | stop |
 
 Events (stdout, field `event`): `status{state,text}` · `configured` · `learned` · `knowledge{files,tokens}` ·
 `claude_status{installed,logged_in,subscription}` · `question{text,turn,attachments}` · `answer_delta{text,turn}` ·
-`answer_done{text,turn,usage,session}` · `image_attached{attached}` · `screenshot_request` · `warning` · `error{message,cmd}`.
+`answer_done{text,turn,usage,session}` · `image_attached{attached}` · `screenshot_request` · `warning{message,code?}` · `error{message,code,cmd}` · `ai_test` · `diagnostics`.
+The Rust shell adds `engine_restarted` after it restarts a crashed engine (the UI then re-sends `configure` + `learn`).
 States: `starting, loading, learning, ready, recording, processing, error`. Types: `app/src/services/engine.ts`.
 
 ## How to extend
@@ -93,7 +106,7 @@ States: `starting, loading, learning, ready, recording, processing, error`. Type
 ## Tests
 
 `./scripts/test_all.sh` runs everything: engine unit + architecture rules, engine E2E on the Claude subscription,
-UI E2E (Playwright) + frontend layer rules, the full-app smoke test (Tauri + audio + hotkey + Claude), Rust tests.
+UI E2E (Playwright) + frontend layer rules + public-build and CSP checks, the full-app smoke test (Tauri + audio + hotkey + Claude), Rust tests.
 
 ## Packaging
 

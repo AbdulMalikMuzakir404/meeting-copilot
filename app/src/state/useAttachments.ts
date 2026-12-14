@@ -1,10 +1,13 @@
 // Files attached to the next typed prompt (picked, dropped or pasted).
 import { useCallback, useState } from "react";
-import { saveTemp } from "../services/native";
+import { allowPreview, saveTemp } from "../services/native";
 
 export function useAttachments() {
   const [files, setFiles] = useState<string[]>([]);
-  const add = useCallback((paths: string[]) => setFiles((f) => [...new Set([...f, ...paths])]), []);
+  const add = useCallback(async (paths: string[]) => {
+    await allowPreview(paths).catch(() => {});  // thumbnails need the file in the asset scope first
+    setFiles((f) => [...new Set([...f, ...paths])]);
+  }, []);
   const remove = useCallback((path: string) => setFiles((f) => f.filter((x) => x !== path)), []);
   const clear = useCallback(() => setFiles([]), []);
   /** An image pasted from the clipboard is saved to the app cache, then attached like any file. */

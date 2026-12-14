@@ -13,7 +13,7 @@ import { ShortcutsSection } from "./sections/ShortcutsSection";
 import { SpeechSection } from "./sections/SpeechSection";
 import "./settings.css";
 
-type Section = "general" | "ai" | "languages" | "knowledge" | "shortcuts" | "speech";
+export type Section = "general" | "ai" | "languages" | "knowledge" | "shortcuts" | "speech";
 const SECTIONS: { id: Section; key: Key; icon: typeof Cpu }[] = [
   { id: "general", key: "general", icon: Settings2 },
   { id: "ai", key: "aiModel", icon: Cpu },
@@ -26,11 +26,13 @@ const SECTIONS: { id: Section; key: Key; icon: typeof Cpu }[] = [
 type Props = {
   initial: AppSettings; claude: ClaudeStatus | null; knowledgeTokens: number | null;
   dropped: string[]; onDroppedUsed: () => void; onClose: () => void; onSave: (s: AppSettings, relearn?: boolean) => Promise<void>;
+  startSection?: Section; onCopyDiagnostics: () => Promise<void>; onRunSetup: () => void;
 };
 
-export default function SettingsPanel({ initial, claude, knowledgeTokens, dropped, onDroppedUsed, onClose, onSave }: Props) {
+export default function SettingsPanel({ initial, claude, knowledgeTokens, dropped, onDroppedUsed, onClose, onSave,
+                                        startSection, onCopyDiagnostics, onRunSetup }: Props) {
   const [s, setS] = useState(initial);
-  const [section, setSection] = useState<Section>("general");
+  const [section, setSection] = useState<Section>(startSection ?? "general");
   const [saving, setSaving] = useState(false);
   const lang = s.ui_language;
   const dirty = JSON.stringify(s) !== JSON.stringify(initial);
@@ -60,7 +62,7 @@ export default function SettingsPanel({ initial, claude, knowledgeTokens, droppe
 
       <section className="content">
         <h2 data-tauri-drag-region>{t(lang, SECTIONS.find((n) => n.id === section)!.key)}</h2>
-        {section === "general" && <GeneralSection {...sectionProps} />}
+        {section === "general" && <GeneralSection {...sectionProps} onCopyDiagnostics={onCopyDiagnostics} onRunSetup={onRunSetup} />}
         {section === "ai" && <AiSection {...sectionProps} claude={claude} />}
         {section === "languages" && <LanguagesSection {...sectionProps} />}
         {section === "knowledge" && <KnowledgeSection {...sectionProps} tokens={knowledgeTokens} saving={saving}

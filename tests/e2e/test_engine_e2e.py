@@ -119,6 +119,12 @@ def test_02_learns_once_then_ready(engine):
     assert any(e["event"] == "knowledge" and e["tokens"] > 0 for e in engine.seen)
 
 
+def test_02b_connection_test_reaches_the_ai(engine):
+    engine.send("test_ai")
+    r, _ = engine.wait(lambda e: e["event"] == "ai_test", timeout=120)
+    assert r["ok"] is True, r
+
+
 def test_03_typed_question_streams_an_answer_from_knowledge(engine):
     done, got = engine.ask("What data structure tracks warmed-up shops per session?")
     assert done["event"] == "answer_done", done

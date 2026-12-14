@@ -1,26 +1,36 @@
 // Everything the UI shows about the running engine: status, the current question and streamed answer,
 // usage, Claude login state, knowledge size, warnings and the pending screenshot.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { onEngineEvent, send, type Attachment, type ClaudeStatus, type EngineState, type SessionUsage } from "../services/engine";
+import { onEngineEvent, send, type AiTest, type Attachment, type ClaudeStatus, type EngineState, type ErrorCode,
+         type SessionUsage } from "../services/engine";
 import { captureScreen, secretGet, setPrivate } from "../services/native";
 import { engineSettings, type AppSettings } from "../shared/config";
 
-export type Status = { state: EngineState; text: string };
+/** `code` is set while in the error state when the engine said what kind of error it was. */
+export type Status = { state: EngineState; text: string; code?: ErrorCode };
 export type Asked = { text: string; attachments: Attachment[] };
+/** A warning or error from the engine; `code` (when known) maps to a plain-language explanation. */
+export type Notice = { message: string; code?: ErrorCode };
 
 export function useEngineSession() {
   const [status, setStatus] = useState<Status>({ state: "loading", text: "" });
   const [asked, setAsked] = useState<Asked | null>(null);
   const [answer, setAnswer] = useState("");
   const [shot, setShot] = useState<string | null>(null);
-  const [warning, setWarning] = useState("");
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [aiTest, setAiTest] = useState<AiTest | "testing" | null>(null);
+  const [aiTestedFor, setAiTestedFor] = useState("");  // provider the last test was for
   const [usage, setUsage] = useState<SessionUsage | null>(null);
   const [claude, setClaude] = useState<ClaudeStatus | null>(null);
   const [knowledgeTokens, setKnowledgeTokens] = useState<number | null>(null);
   const turn = useRef(0);
+  const errorCode = useRef<ErrorCode | undefined>(undefined);
+  const lastSettings = useRef<AppSettings | null>(null);
+  const diagWaiter = useRef<((log: string) => void) | null>(null);
 
   /** Push settings + keys to the engine, then (re)learn the knowledge. */
   const apply = useCallback(async (s: AppSettings, relearn = false) => {
+    lastSettings.current = s;
     setPrivate(s.private_overlay).catch(() => {});
     const keys = { anthropic: (await secretGet("anthropic").catch(() => null)) ?? "",
                    openai: (await secretGet("openai").catch(() => null)) ?? "" };
@@ -36,9 +46,23 @@ export function useEngineSession() {
       setShot(path);
       await send("attach_image", { path });
     } catch (e) {
-      setWarning(String(e));
+      setNotice({ message: String(e), code: "capture" });
     }
   }, []);
+
+  /** Round-trip to the configured AI (after `apply`), result arrives as the `ai_test` event. */
+  const testAi = useCallback(async (provider: string) => {
+    setAiTestedFor(provider);
+    setAiTest("testing");
+    await send("test_ai");
+  }, []);
+
+  /** The tail of the engine log (empty if the engine does not answer within 3 s). */
+  const engineLog = useCallback(() => new Promise<string>((ok) => {
+    diagWaiter.current = ok;
+    send("diagnostics").catch(() => ok(""));
+    setTimeout(() => ok(""), 3000);
+  }), []);
 
   const clearShot = useCallback(() => { setShot(null); send("clear_image"); }, []);
   const clearAnswer = useCallback(() => { setAsked(null); setAnswer(""); }, []);
@@ -46,7 +70,11 @@ export function useEngineSession() {
   useEffect(() => {
     const unlisten = onEngineEvent((e) => {
       switch (e.event) {
-        case "status": setStatus({ state: e.state, text: e.text }); if (e.state === "ready") setWarning(""); break;
+        case "status":
+          if (e.state !== "error") errorCode.current = undefined;
+          setStatus({ state: e.state, text: e.text, code: errorCode.current });
+          if (e.state === "ready") setNotice(null);
+          break;
         case "question":
           turn.current = e.turn;
           setAsked({ text: e.text, attachments: e.attachments ?? [] });
@@ -59,13 +87,19 @@ export function useEngineSession() {
         case "screenshot_request": takeShot(); break;
         case "claude_status": setClaude(e); break;
         case "knowledge": setKnowledgeTokens(e.tokens); break;
-        case "warning": case "error": setWarning(e.message); break;
+        case "error": errorCode.current = e.code; setNotice({ message: e.message, code: e.code }); break;
+        case "warning": setNotice({ message: e.message, code: e.code }); break;
+        case "ai_test": setAiTest(e); break;
+        case "diagnostics": diagWaiter.current?.(e.log); diagWaiter.current = null; break;
+        case "engine_restarted": if (lastSettings.current) apply(lastSettings.current); break;
       }
     });
     return () => { unlisten.then((f) => f()); };
-  }, [takeShot]);
+  }, [takeShot, apply]);
 
-  return { status, asked, answer, shot, warning, usage, claude, knowledgeTokens, apply, takeShot, clearShot, clearAnswer };
+  const dismissNotice = useCallback(() => setNotice(null), []);
+  return { status, asked, answer, shot, notice, usage, claude, knowledgeTokens, aiTest, aiTestedFor, apply, takeShot, clearShot,
+           clearAnswer, testAi, engineLog, dismissNotice };
 }
 
 export type EngineSession = ReturnType<typeof useEngineSession>;

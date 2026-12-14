@@ -17,7 +17,9 @@ class LiveInput:
         self.stop()
         self.hold_key, self.shot_key = hold_key, shot_key
         self.capture = make_capture(self.recorder.feed, self.on_key,
-                                    lambda kind, m: self.emit(ev.WARNING, message=m, kind=kind), (hold_key, shot_key))
+                                    lambda kind, m: self.emit(ev.WARNING, message=m, kind=kind,
+                                                              code="permission" if kind == "hotkeys" else "capture"),
+                                    (hold_key, shot_key))
 
     def stop(self):
         if self.capture:

@@ -84,3 +84,13 @@ def clear_image(engine, msg, emit):
 @command("cancel")
 def cancel(engine, msg, emit):
     engine.cancel()
+
+
+@command("test_ai", background=True)
+def test_ai(engine, msg, emit):
+    emit(ev.AI_TEST, **engine.test_ai())
+
+
+@command("diagnostics")
+def diagnostics(engine, msg, emit):
+    emit(ev.DIAGNOSTICS, log=engine.diagnostics_log())

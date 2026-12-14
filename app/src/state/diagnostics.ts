@@ -1,0 +1,16 @@
+// "Copy diagnostics": everything a bug report needs, nothing private (no questions, documents, paths or keys).
+import { appInfo, permissionsStatus } from "../services/native";
+import type { AppSettings } from "../shared/config";
+
+export async function buildDiagnostics(s: AppSettings, engineLog: () => Promise<string>) {
+  const [info, perms, log] = await Promise.all([
+    appInfo().catch(() => null), permissionsStatus().catch(() => null), engineLog()]);
+  return [
+    `Meeting Copilot ${info?.version ?? "?"} · ${info?.os ?? "?"} ${info?.arch ?? ""}`,
+    `AI: ${s.provider} · ${s.model} · effort ${s.effort}`,
+    `Speech: ${s.stt_backend} · languages ${s.meeting_language} → ${s.answer_language}`,
+    `Knowledge: ${s.knowledge.length} item(s) · answer from ${s.context_mode}`,
+    perms ? `Permissions: screen ${perms.screen ? "yes" : "NO"} · input ${perms.input ? "yes" : "NO"}` : "Permissions: ?",
+    "", "--- engine.log ---", log || "(empty)", "", "--- app.log ---", info?.app_log || "(empty)",
+  ].join("\n");
+}

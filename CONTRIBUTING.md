@@ -29,6 +29,7 @@ step-by-step recipes (new AI provider, new platform, new command, new settings p
 |---|---|---|
 | `uv run pytest` | engine unit tests + architecture rules | nothing |
 | `cd app && bunx tsc --noEmit -p . && node e2e/architecture.check.mjs && node e2e/ui.e2e.mjs` | UI E2E (Playwright, Tauri stubbed) + frontend layer rules | `bunx playwright install chromium` once |
+| `cd app && VITE_PUBLIC_BUILD=1 bunx vite build && node e2e/public.e2e.mjs && node e2e/csp.check.mjs` | public build + production CSP | same |
 | `cd app/src-tauri && cargo test` | Rust tests | nothing |
 | `uv run pytest -m e2e` | engine end-to-end through a real AI | Claude Code logged in, macOS `say` |
 | `./scripts/e2e_app.sh` | full app: Tauri + audio + hotkey + AI | a Mac with the permissions above |

@@ -8,9 +8,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 from ..base import Cancelled, Usage
+
+# A request with no output for this long is considered hung and is stopped (override for tests).
+SILENCE_TIMEOUT = float(os.environ.get("MEETING_COPILOT_AI_TIMEOUT", "120"))
 
 # Env vars that would make Claude Code bill an API key instead of the subscription login.
 API_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
@@ -82,11 +87,21 @@ class ClaudeCodeProvider:
                    for data, mt in images or []] + [{"type": "text", "text": user}]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              text=True, encoding="utf-8", cwd=tempfile.gettempdir(), env=child_env())
+        last_output, timed_out, done = [time.monotonic()], [False], threading.Event()
+
+        def watchdog():  # kill a request that stays silent too long (network stall, hung CLI)
+            while not done.wait(1):
+                if time.monotonic() - last_output[0] > SILENCE_TIMEOUT:
+                    timed_out[0] = True
+                    p.kill()
+                    return
+        threading.Thread(target=watchdog, daemon=True).start()
         try:
             p.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n")
             p.stdin.close()
             final, error, usage = None, False, {}
             for line in p.stdout:
+                last_output[0] = time.monotonic()
                 try:
                     d = json.loads(line)
                 except ValueError:
@@ -102,7 +117,10 @@ class ClaudeCodeProvider:
             p.kill()
             raise
         finally:
+            done.set()
             os.unlink(sf.name)
+        if timed_out[0]:
+            raise TimeoutError(f"Claude Code did not respond in {SILENCE_TIMEOUT:.0f} s")
         if p.returncode or error or final is None:
             raise RuntimeError(f"Claude Code failed: {(final or p.stderr.read())[-300:]}")
         return final.strip(), Usage(

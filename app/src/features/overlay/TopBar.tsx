@@ -1,6 +1,7 @@
 import { Settings as Gear, ShieldCheck } from "lucide-react";
 import { t, type Lang } from "../../shared/i18n";
 import { modelName, providerLabel, type AppSettings } from "../../shared/config";
+import { ERROR_INFO } from "../../shared/errors";
 import type { Status } from "../../state/useEngineSession";
 
 function statusLine(lang: Lang, s: Status) {
@@ -10,12 +11,14 @@ function statusLine(lang: Lang, s: Status) {
     case "processing": return t(lang, s.text.startsWith("Transcrib") ? "transcribing" : "answering");
     case "learning": return t(lang, "studying");
     case "idle": return t(lang, "addKnowledge");
-    case "error": return s.text || t(lang, "problem");
+    case "error": return s.code ? t(lang, ERROR_INFO[s.code].title) : s.text || t(lang, "problem");
     default: return t(lang, "preparing");
   }
 }
 
-export function TopBar({ settings, status, onOpenSettings }: { settings: AppSettings; status: Status; onOpenSettings: () => void }) {
+type Props = { settings: AppSettings; status: Status; onOpenSettings: () => void };
+
+export function TopBar({ settings, status, onOpenSettings }: Props) {
   const lang = settings.ui_language;
   return (
     <header className="topbar" data-tauri-drag-region>

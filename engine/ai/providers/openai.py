@@ -10,7 +10,7 @@ from ..base import Usage
 
 class OpenAIProvider:
     def __init__(self, api_key, model, effort):
-        self.client = openai.OpenAI(api_key=api_key or None)
+        self.client = openai.OpenAI(api_key=api_key or None, timeout=120.0, max_retries=2)
         self.model, self.effort = model or "gpt-6.1-sol", effort or None
 
     def ask(self, system, user, images=None, on_delta=None, max_tokens=16000):

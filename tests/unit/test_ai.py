@@ -29,3 +29,16 @@ def test_claude_code_sends_every_image_block(tmp_path):
     claude_code.ClaudeCodeProvider("", "", str(fake)).ask("sys", "q", images=[(b"a", "image/jpeg"), (b"b", "image/png")])
     content = json.loads(seen.read_text())["message"]["content"]
     assert [c["type"] for c in content] == ["image", "image", "text"] and content[1]["source"]["media_type"] == "image/png"
+
+
+def test_claude_code_silence_watchdog(tmp_path, monkeypatch):
+    """A CLI that never answers is killed and reported as a timeout instead of hanging forever."""
+    import pytest
+    from engine.errors import classify
+    fake = tmp_path / "claude"
+    fake.write_text(f"#!{__import__('sys').executable}\nimport time, sys\nsys.stdin.readline()\ntime.sleep(30)\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(claude_code, "SILENCE_TIMEOUT", 1.5)
+    with pytest.raises(TimeoutError) as e:
+        claude_code.ClaudeCodeProvider("", "", str(fake)).ask("sys", "q")
+    assert classify(e.value) == "timeout"

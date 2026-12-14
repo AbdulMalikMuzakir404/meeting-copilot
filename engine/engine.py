@@ -5,7 +5,9 @@ from dataclasses import asdict
 from . import events as ev
 from .ai import make_provider, prompts
 from .ai.providers import claude_code
+from . import logs
 from .config import Settings, data_dir
+from .errors import classify
 from .knowledge import StudyCache, estimate_tokens, knowledge_files
 from .session import Assistant, LiveInput
 from .speech import STT, read_wav
@@ -88,6 +90,20 @@ class Engine:
 
     def claude_login(self):
         return claude_code.login(self.settings.claude_path)
+
+    # -- support -----------------------------------------------------------------
+    def test_ai(self):
+        """A tiny round-trip to the configured AI: is the key/login valid and the model reachable?"""
+        try:
+            text, _ = self.assistant.provider.ask(
+                "You are a connectivity check. Reply with exactly: OK", "ping", max_tokens=16)
+            return {"ok": True, "reply": text[:40]}
+        except Exception as e:
+            logs.log.warning("AI test failed: %s", e)
+            return {"ok": False, "code": classify(e), "message": str(e)[:300]}
+
+    def diagnostics_log(self, lines=150):
+        return logs.tail(data_dir() / "logs", lines)
 
     def cancel(self):
         self.assistant.conversation.cancel()

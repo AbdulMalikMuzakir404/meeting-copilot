@@ -2,10 +2,13 @@
 //!   engine   the Python engine process (commands in, events out)
 //!   window   overlay level, placement, private mode
 //!   screen   screenshots          dialog   file/folder picker
-//!   secrets  OS keychain          files    cache files (pasted images)
+//!   secrets  OS keychain          files    cache files (pasted images), previews
+//!   permissions  macOS privacy permissions     logs  app log + diagnostics
 mod dialog;
 mod engine;
 mod files;
+mod logs;
+mod permissions;
 mod screen;
 mod secrets;
 mod window;
@@ -31,6 +34,13 @@ pub fn run() {
             screen::capture_screen,
             dialog::pick_paths,
             files::save_temp,
+            files::allow_preview,
+            permissions::permissions_status,
+            permissions::request_permission,
+            permissions::open_privacy_settings,
+            permissions::restart_app,
+            logs::app_info,
+            logs::open_logs_folder,
             window::set_private,
             secrets::secret_get,
             secrets::secret_set,

@@ -1,0 +1,28 @@
+/* First-run setup (features/onboarding). */
+.ob-shell { height: 100%; display: flex; flex-direction: column; }
+.ob-head { height: 40px; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 12px;
+  padding: 0 18px 0 84px; user-select: none; }
+.ob-dots { display: flex; gap: 6px; }
+.ob-dots span { width: 22px; height: 4px; border-radius: 2px; background: var(--line); }
+.ob-dots span.on { background: var(--accent); }
+.ob-count { font-size: 12px; }
+.ob-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 28px 16px; display: flex; flex-direction: column; gap: 12px; }
+.ob-body > * { flex-shrink: 0; }
+.ob-body h1 { font-size: 21px; font-weight: 650; letter-spacing: -0.01em; }
+.ob-lead { color: var(--dim); line-height: 1.5; font-size: 13.5px; }
+.ob-logo { width: 72px; height: 72px; margin: 12px 0 4px; }
+.ob-privacy { display: flex; gap: 8px; align-items: flex-start; line-height: 1.45; }
+.ob-privacy svg { flex: none; margin-top: 2px; color: var(--accent); }
+.ob-test { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ob-fail { font-size: 12.5px; color: var(--amber); line-height: 1.4; }
+.ob-perms { display: flex; flex-direction: column; gap: 10px; }
+.ob-perm { display: flex; justify-content: space-between; align-items: center; gap: 14px; background: var(--card);
+  border: 1px solid var(--line-soft); border-radius: var(--r); padding: 12px 14px; }
+.ob-perm-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
+.ob-try { display: flex; gap: 8px; }
+.ob-try .input { flex: 1; }
+.ob-answer { background: var(--card); border: 1px solid var(--line-soft); border-radius: var(--r); padding: 12px 14px; max-height: 200px; }
+.ob-foot { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 12px 28px 16px;
+  border-top: 1px solid var(--line-soft); }
+.spin { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

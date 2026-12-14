@@ -1,5 +1,8 @@
 //! The Python engine process: spawn it, write commands to its stdin, forward its event lines to the UI.
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
@@ -9,6 +12,23 @@ use tauri::{AppHandle, Emitter, Manager, State};
 pub struct EngineProcess {
     child: Mutex<Option<Child>>,
     stdin: Mutex<Option<ChildStdin>>,
+    shutting_down: AtomicBool,
+    restarts: Mutex<VecDeque<Instant>>,
+}
+
+const MAX_RESTARTS: usize = 3;
+const RESTART_WINDOW: Duration = Duration::from_secs(60);
+
+/// Crash-loop guard: allow at most MAX_RESTARTS restarts within RESTART_WINDOW.
+fn allow_restart(history: &mut VecDeque<Instant>, now: Instant) -> bool {
+    while history.front().is_some_and(|t| now.duration_since(*t) > RESTART_WINDOW) {
+        history.pop_front();
+    }
+    if history.len() >= MAX_RESTARTS {
+        return false;
+    }
+    history.push_back(now);
+    true
 }
 
 fn repo_root() -> PathBuf {
@@ -45,6 +65,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         .stderr(Stdio::inherit())
         .spawn()
         .map_err(|e| format!("cannot start engine: {e}"))?;
+    crate::logs::write(app, &format!("engine started (pid {})", child.id()));
     let stdout = child.stdout.take().ok_or("no engine stdout")?;
     let state = app.state::<EngineProcess>();
     *state.stdin.lock().unwrap() = child.stdin.take();
@@ -61,14 +82,37 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
             }
             let _ = handle.emit("engine", line);
         }
-        let _ = handle.emit("engine", r#"{"event":"status","state":"error","text":"Engine stopped"}"#);
+        on_engine_exit(&handle);
     });
     Ok(())
+}
+
+/// The engine's output ended: if we did not ask it to stop, it crashed → restart it (with a crash-loop guard).
+fn on_engine_exit(app: &AppHandle) {
+    let state = app.state::<EngineProcess>();
+    if state.shutting_down.load(Ordering::SeqCst) {
+        return;
+    }
+    let code = state.child.lock().unwrap().as_mut().and_then(|c| c.wait().ok()).map(|s| s.to_string());
+    crate::logs::write(app, &format!("engine exited unexpectedly ({})", code.unwrap_or_default()));
+    let allowed = allow_restart(&mut state.restarts.lock().unwrap(), Instant::now());
+    if !allowed {
+        crate::logs::write(app, "engine keeps crashing; not restarting");
+        let _ = app.emit("engine", r#"{"event":"status","state":"error","text":"The engine keeps stopping. Open Settings → General → Copy diagnostics and report it."}"#);
+        return;
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    match start(app) {
+        Ok(()) => { let _ = app.emit("engine", r#"{"event":"engine_restarted"}"#); }
+        Err(e) => crate::logs::write(app, &format!("engine restart failed: {e}")),
+    }
 }
 
 /// Asks the engine to shut down (it stops its capture helper), then makes sure the process is gone.
 pub fn stop(app: &AppHandle) {
     let state = app.state::<EngineProcess>();
+    state.shutting_down.store(true, Ordering::SeqCst);
+    crate::logs::write(app, "app exit: stopping engine");
     if let Some(stdin) = state.stdin.lock().unwrap().as_mut() {
         let _ = writeln!(stdin, r#"{{"cmd":"shutdown"}}"#);
     }
@@ -84,4 +128,20 @@ pub fn engine_send(state: State<EngineProcess>, line: String) -> Result<(), Stri
     let mut guard = state.stdin.lock().unwrap();
     let stdin = guard.as_mut().ok_or("engine not running")?;
     writeln!(stdin, "{line}").and_then(|_| stdin.flush()).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crash_loop_guard_allows_three_restarts_per_minute() {
+        let mut h = VecDeque::new();
+        let t0 = Instant::now();
+        assert!(allow_restart(&mut h, t0));
+        assert!(allow_restart(&mut h, t0 + Duration::from_secs(1)));
+        assert!(allow_restart(&mut h, t0 + Duration::from_secs(2)));
+        assert!(!allow_restart(&mut h, t0 + Duration::from_secs(3)));
+        assert!(allow_restart(&mut h, t0 + Duration::from_secs(62)), "old restarts expire");
+    }
 }

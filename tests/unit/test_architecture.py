@@ -5,7 +5,7 @@ from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parents[2] / "engine"
 LEAVES = {"knowledge", "ai", "speech", "attachments", "capture"}
-SHARED = {"config", "events"}
+SHARED = {"config", "events", "errors", "logs"}
 
 
 def imported_engine_modules(path):
@@ -48,4 +48,4 @@ def test_session_does_not_know_about_transport():
 
 def test_server_only_talks_to_the_engine_facade():
     for f in (ENGINE / "server").rglob("*.py"):
-        assert imported_engine_modules(f) <= {"server", "engine", "events"}, (f, imported_engine_modules(f))
+        assert imported_engine_modules(f) <= {"server", "engine", "events", "errors", "logs", "config"}, (f, imported_engine_modules(f))

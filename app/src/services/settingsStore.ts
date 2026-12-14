@@ -7,7 +7,9 @@ const storePromise = load("settings.json", { autoSave: true, defaults: {} });
 export async function loadSettings(): Promise<AppSettings> {
   const store = await storePromise;
   const saved = (await store.get<Partial<AppSettings>>("settings")) ?? {};
-  return { ...DEFAULTS, ...saved };
+  // People who used the app before onboarding existed (they already have knowledge) skip the wizard.
+  const migrated = saved.onboarded === undefined && (saved.knowledge?.length ?? 0) > 0 ? { onboarded: true } : {};
+  return { ...DEFAULTS, ...saved, ...migrated };
 }
 
 export async function saveSettings(s: AppSettings) {

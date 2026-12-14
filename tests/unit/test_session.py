@@ -73,3 +73,15 @@ def test_typed_prompt_sends_images_and_screenshot():
     eng.ask_typed("ringkas")
     system, user, images = eng.assistant.provider.calls[-1]
     assert "Presenter typed: ringkas" in user and images == [(b"shot", "image/png")]
+
+
+def test_ai_check_reports_ok_and_failures():
+    eng = ready_engine()
+    assert eng.test_ai()["ok"] is True
+
+    class Broken:
+        def ask(self, *a, **k):
+            raise RuntimeError("Your credit balance is too low")
+    eng.assistant.provider = Broken()
+    r = eng.test_ai()
+    assert r["ok"] is False and r["code"] == "billing"

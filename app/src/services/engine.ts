@@ -2,11 +2,14 @@
 // the Tauri event "engine". The event shapes mirror engine/events.py (see ARCHITECTURE.md).
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { ErrorCode } from "../shared/errors";
 
 export type EngineState = "starting" | "loading" | "learning" | "ready" | "recording" | "processing" | "error" | "idle";
 export type Attachment = { name: string; kind: string };
 export type SessionUsage = { input_tokens: number; output_tokens: number; cache_read_tokens: number; cost_usd: number | null };
 export type ClaudeStatus = { installed: boolean; logged_in: boolean; subscription: string | null; email: string | null };
+export type { ErrorCode };
+export type AiTest = { ok: boolean; code?: ErrorCode; message?: string; reply?: string };
 
 export type EngineEvent =
   | { event: "status"; state: EngineState; text: string }
@@ -19,8 +22,11 @@ export type EngineEvent =
   | { event: "answer_done"; text: string; turn: number; session: SessionUsage }
   | { event: "image_attached"; attached: boolean }
   | { event: "screenshot_request" }
-  | { event: "warning"; message: string }
-  | { event: "error"; message: string; cmd: string | null };
+  | { event: "warning"; message: string; code?: ErrorCode; kind?: string }
+  | { event: "error"; message: string; code?: ErrorCode; cmd: string | null }
+  | ({ event: "ai_test" } & AiTest)
+  | { event: "diagnostics"; log: string }
+  | { event: "engine_restarted" };
 
 export function send(cmd: string, fields: Record<string, unknown> = {}) {
   return invoke("engine_send", { line: JSON.stringify({ cmd, ...fields }) });

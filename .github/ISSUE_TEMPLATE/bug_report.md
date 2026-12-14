@@ -18,4 +18,4 @@ labels: bug
 - AI provider (Anthropic API / OpenAI API / Claude subscription):
 - Meeting app (Zoom / Meet / Teams / …):
 
-**Logs or screenshots** (remove any API keys or private content)
+**Diagnostics** (Settings → General → Copy diagnostics, paste here) and screenshots if useful

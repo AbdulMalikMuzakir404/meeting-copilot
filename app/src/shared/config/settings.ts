@@ -14,6 +14,7 @@ export type AppSettings = {
   shot_key: number;
   ui_language: "en" | "id";
   private_overlay: boolean;
+  onboarded: boolean;
 };
 
 /** Public builds (VITE_PUBLIC_BUILD=1) hide the Claude-subscription provider: Anthropic's terms do not allow
@@ -34,10 +35,11 @@ export const DEFAULTS: AppSettings = {
   shot_key: 54,
   ui_language: "en",
   private_overlay: false,
+  onboarded: false,
 };
 
 /** What the engine needs (UI-only fields stay in the app). */
 export function engineSettings(s: AppSettings) {
-  const { ui_language: _ui, private_overlay: _p, ...rest } = s;
+  const { ui_language: _ui, private_overlay: _p, onboarded: _o, ...rest } = s;
   return rest;
 }

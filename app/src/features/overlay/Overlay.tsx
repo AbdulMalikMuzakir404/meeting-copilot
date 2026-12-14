@@ -3,18 +3,23 @@ import { send } from "../../services/engine";
 import { pickPaths } from "../../services/native";
 import { t } from "../../shared/i18n";
 import type { AppSettings } from "../../shared/config";
+import type { ErrorAction } from "../../shared/errors";
 import type { Attachments } from "../../state/useAttachments";
 import type { EngineSession } from "../../state/useEngineSession";
 import { ActionBar } from "./ActionBar";
 import { AttachmentChips } from "./AttachmentChips";
 import { Composer } from "./Composer";
+import { NoticeCard, PermissionBanner } from "./NoticeCard";
 import { QaCards } from "./QaCards";
 import { TopBar } from "./TopBar";
 import "./overlay.css";
 
-type Props = { settings: AppSettings; session: EngineSession; attachments: Attachments; onOpenSettings: () => void };
+type Props = {
+  settings: AppSettings; session: EngineSession; attachments: Attachments; permissionsMissing: boolean;
+  onOpenSettings: () => void; onAction: (a: ErrorAction) => void;
+};
 
-export default function Overlay({ settings, session, attachments, onOpenSettings }: Props) {
+export default function Overlay({ settings, session, attachments, permissionsMissing, onOpenSettings, onAction }: Props) {
   const lang = settings.ui_language;
   const busy = session.status.state === "processing";
   const u = session.usage;
@@ -32,7 +37,11 @@ export default function Overlay({ settings, session, attachments, onOpenSettings
   return (
     <div className="shell">
       <TopBar settings={settings} status={session.status} onOpenSettings={onOpenSettings} />
+      {permissionsMissing && <PermissionBanner lang={lang} onFix={() => onAction("permissions")} />}
       <QaCards lang={lang} asked={session.asked} answer={session.answer} busy={busy} />
+      {session.notice?.code && (
+        <NoticeCard lang={lang} notice={session.notice} onAction={onAction} onDismiss={session.dismissNotice} />
+      )}
       <AttachmentChips lang={lang} shot={session.shot} files={attachments.files}
                        onClearShot={session.clearShot} onRemove={attachments.remove} />
       <Composer lang={lang} busy={busy} hasAttachments={attachments.files.length > 0 || !!session.shot}
@@ -40,7 +49,8 @@ export default function Overlay({ settings, session, attachments, onOpenSettings
       <ActionBar lang={lang} state={session.status.state} holdKey={settings.hold_key} shotKey={settings.shot_key}
                  onCapture={session.takeShot} />
       <footer className="statusbar">
-        <span className={session.warning ? "warn" : ""}>{session.warning || meter}</span>
+        {session.notice && !session.notice.code
+          ? <span className="warn">{session.notice.message}</span> : <span>{meter}</span>}
         <span>{t(lang, "clearHint")}</span>
       </footer>
     </div>

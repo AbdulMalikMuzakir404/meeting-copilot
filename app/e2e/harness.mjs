@@ -12,6 +12,8 @@ export const STUB = (settings) => {
   window.__calls = [];
   window.__handlers = {};
   window.__pick = { files: ["/tmp/a/slide.png", "/tmp/a/demo.mov"], folders: ["/tmp/notes-vault"] };
+  window.__perms = { screen: true, input: true, needed: true };
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.__clip = text; } } });
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
@@ -26,6 +28,9 @@ export const STUB = (settings) => {
       if (cmd === "pick_paths") return args.directory ? window.__pick.folders : window.__pick.files;
       if (cmd === "capture_screen") return "/tmp/shot.png";
       if (cmd === "secret_get") return null;
+      if (cmd === "permissions_status") return window.__perms;
+      if (cmd === "request_permission") return false;
+      if (cmd === "app_info") return { version: "0.1.0", os: "macos", arch: "aarch64", app_log: "1700000000 engine started" };
       return null;
     },
   };

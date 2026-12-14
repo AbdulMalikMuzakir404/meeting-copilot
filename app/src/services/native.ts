@@ -10,6 +10,20 @@ export const setPrivate = (on: boolean) => invoke("set_private", { on });
 export const secretGet = (name: string) => invoke<string | null>("secret_get", { name });
 export const secretSet = (name: string, value: string) => invoke("secret_set", { name, value });
 
+/** Let the UI show thumbnails of user files (the asset scope is otherwise the app cache only). */
+export const allowPreview = (paths: string[]) => invoke("allow_preview", { paths });
+
+export type Permissions = { screen: boolean; input: boolean; needed: boolean };
+export type PermissionKind = "screen" | "input";
+export const permissionsStatus = () => invoke<Permissions>("permissions_status");
+export const requestPermission = (kind: PermissionKind) => invoke<boolean>("request_permission", { kind });
+export const openPrivacySettings = (kind: PermissionKind) => invoke("open_privacy_settings", { kind });
+export const restartApp = () => invoke("restart_app");
+
+export type AppInfo = { version: string; os: string; arch: string; app_log: string };
+export const appInfo = () => invoke<AppInfo>("app_info");
+export const openLogsFolder = () => invoke("open_logs_folder");
+
 /** Files dropped anywhere on the window. */
 export const onFileDrop = (handler: (paths: string[]) => void) =>
   getCurrentWebview().onDragDropEvent((ev) => { if (ev.payload.type === "drop") handler(ev.payload.paths); });

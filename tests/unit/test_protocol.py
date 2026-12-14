@@ -1,13 +1,16 @@
 import json
+import os
+import tempfile
 import subprocess
 import sys
 
 from engine.server.commands import HANDLERS
 
 
-def run_engine(lines):
+def run_engine(lines, data_dir=None):
+    env = {**os.environ, "MEETING_COPILOT_DATA": str(data_dir or tempfile.mkdtemp())}
     p = subprocess.run([sys.executable, "-m", "engine"], input="".join(json.dumps(l) + "\n" for l in lines),
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, timeout=60, env=env)
     return [json.loads(l) for l in p.stdout.splitlines()]
 
 
@@ -29,3 +32,20 @@ def test_every_documented_command_is_registered():
     expected = {"configure", "learn", "ask", "ask_wav", "claude_status", "claude_login", "press", "release",
                 "attach_image", "clear_image", "cancel"}
     assert expected <= set(HANDLERS)
+
+
+def test_log_file_never_contains_keys_or_question_text(tmp_path):
+    secret, question = "sk-ant-api03-SECRETSECRET", "What is my secret plan XYZZY?"
+    run_engine([{"cmd": "configure", "settings": {"provider": "anthropic"}, "keys": {"anthropic": secret}},
+                {"cmd": "ask", "text": question}, {"cmd": "diagnostics"}, {"cmd": "shutdown"}], tmp_path)
+    log = (tmp_path / "logs" / "engine.log").read_text()
+    assert "command configure" in log and "command ask" in log
+    assert secret not in log and "XYZZY" not in log
+
+
+def test_diagnostics_returns_log_tail(tmp_path):
+    events = run_engine([{"cmd": "nope"}, {"cmd": "diagnostics"}, {"cmd": "shutdown"}], tmp_path)
+    diag = next(e for e in events if e["event"] == "diagnostics")
+    assert "command nope" in diag["log"] and "engine start" in diag["log"]
+    err = next(e for e in events if e["event"] == "error")
+    assert err["code"] == "unknown"

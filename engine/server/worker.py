@@ -4,6 +4,8 @@ import threading
 import traceback
 
 from .. import events as ev
+from ..errors import classify
+from ..logs import log
 
 
 class Worker:
@@ -20,5 +22,7 @@ class Worker:
             try:
                 fn()
             except Exception as e:  # report and keep the engine alive
-                self.emit(ev.ERROR, message=str(e), cmd=label, trace=traceback.format_exc(limit=3))
+                code = classify(e)
+                log.error("job %s failed (%s): %s\n%s", label, code, e, traceback.format_exc(limit=5))
+                self.emit(ev.ERROR, message=str(e), code=code, cmd=label)
                 self.emit(ev.STATUS, state="error", text=str(e))

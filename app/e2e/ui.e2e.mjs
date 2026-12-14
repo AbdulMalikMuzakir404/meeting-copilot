@@ -224,6 +224,148 @@ await test("Close returns to the overlay", async () => {
   await page.getByRole("button", { name: "Close" }).click();
   await page.locator(".composer").waitFor();
 });
+
+console.log("Problems & support");
+const focusWindow = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+await test("billing error: plain-language notice + status, button opens AI settings", async () => {
+  await emit({ event: "error", message: "Error code: 400 - Your credit balance is too low", code: "billing", cmd: "ask" });
+  await emit({ event: "status", state: "error", text: "Error code: 400 - Your credit balance is too low" });
+  await page.locator(".notice", { hasText: "Your AI account has no credit left" }).waitFor();
+  expect((await page.locator(".status-text").textContent()) === "Your AI account has no credit left", "status pill is plain");
+  expect(!(await page.locator(".statusbar").textContent()).includes("Error code"), "raw API text hidden");
+  await shot("overlay-error-billing");
+  await page.getByRole("button", { name: "Open AI settings" }).click();
+  await page.locator(".content h2", { hasText: "AI model" }).waitFor();
+  await page.getByRole("button", { name: "Close" }).click();
+  expect(await page.locator(".notice").count() === 0, "notice cleared after acting on it");
+  expect(!(await page.locator(".status-text").textContent()).includes("Error code"), "pill stays plain after dismissing");
+});
+await test("auth error notice can be dismissed", async () => {
+  await emit({ event: "error", message: "401 invalid x-api-key", code: "auth", cmd: "ask" });
+  await page.locator(".notice", { hasText: "The API key was not accepted" }).waitFor();
+  await page.locator(".notice .icon-btn").click();
+  expect(await page.locator(".notice").count() === 0, "dismissed");
+});
+await test("missing permission: banner → permissions page → grant / open settings → back", async () => {
+  await page.evaluate(() => { window.__perms = { screen: false, input: false, needed: true }; });
+  await focusWindow();
+  await page.locator(".notice.banner").waitFor();
+  await shot("overlay-permission-banner");
+  await page.getByRole("button", { name: "Fix", exact: true }).click();
+  await page.locator("h1", { hasText: "Allow access" }).waitFor();
+  expect(await page.locator(".ob-dots").count() === 0, "single page, no wizard dots");
+  await shot("permissions-missing");
+  await reset();
+  await page.locator('[data-perm="screen"]').getByRole("button", { name: "Open System Settings" }).click();
+  await page.locator('[data-perm="input"]').getByRole("button", { name: "Allow" }).click();
+  await page.waitForTimeout(100);
+  expect((await calls("open_privacy_settings"))[0]?.args.kind === "screen", "opens the Screen Recording pane");
+  expect((await calls("request_permission"))[0]?.args.kind === "input", "asks for Input Monitoring");
+  await page.evaluate(() => { window.__perms = { screen: true, input: true, needed: true }; });
+  await page.getByRole("button", { name: "Check again" }).click();
+  await page.locator(".badge.ok", { hasText: "Allowed" }).nth(1).waitFor();
+  await page.getByRole("button", { name: "Restart app" }).click();
+  expect((await calls("restart_app")).length === 1, "restart command");
+  await page.getByRole("button", { name: "Finish" }).click();
+  await page.locator(".composer").waitFor();
+  expect(await page.locator(".notice.banner").count() === 0, "banner gone");
+});
+await test("engine restart re-applies settings and knowledge", async () => {
+  await reset();
+  await emit({ event: "engine_restarted" });
+  await page.waitForTimeout(300);
+  const cmds = (await sent()).map((m) => m.cmd);
+  expect(cmds.includes("configure") && cmds.includes("learn"), `got ${cmds}`);
+});
+await test("Copy diagnostics: version, platform, logs — no document paths", async () => {
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Copy diagnostics" }).click();
+  await page.waitForTimeout(100);
+  await emit({ event: "diagnostics", log: "2026-12-14 INFO engine start" });
+  await page.getByRole("button", { name: "Copied" }).waitFor();
+  const clip = await page.evaluate(() => window.__clip);
+  expect(clip.includes("Meeting Copilot 0.1.0 · macos aarch64") && clip.includes("engine start") && clip.includes("engine started"), clip);
+  expect(clip.includes("Knowledge: 1 item") && !clip.includes("/tmp/kn"), "counts knowledge, no paths");
+  await shot("settings-general-support");
+  await page.getByRole("button", { name: "Open logs folder" }).click();
+  expect((await calls("open_logs_folder")).length === 1, "open logs");
+  await page.getByRole("button", { name: "Close" }).click();
+});
+
+console.log("First run");
+const fresh = await browser.newPage({ viewport: { width: 600, height: 632 }, deviceScaleFactor: 2 });
+fresh.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
+fresh.on("pageerror", (e) => consoleErrors.push(String(e)));
+await fresh.addInitScript(STUB, {});
+await fresh.goto(`http://localhost:${PORT}/`);
+await fresh.waitForFunction(() => window.__handlers?.engine);
+const emitF = (e) => fresh.evaluate((e) => window.__handlers.engine({ event: "engine", id: 1, payload: JSON.stringify(e) }), e);
+const sentF = async (cmd) => (await fresh.evaluate(() => window.__calls))
+  .filter((c) => c.cmd === "engine_send").map((c) => JSON.parse(c.args.line)).filter((m) => !cmd || m.cmd === cmd);
+beforeEach = async () => {};
+await test("a fresh install opens the setup wizard", async () => {
+  await fresh.locator("h1", { hasText: "Welcome to Meeting Copilot" }).waitFor();
+  expect(await fresh.locator(".composer").count() === 0, "overlay hidden until setup is done");
+  await fresh.screenshot({ path: path.join(SHOTS, "onboarding-1-welcome.png") });
+  await fresh.getByRole("button", { name: "Get started" }).click();
+});
+await test("AI step: Next waits for a passing test; a failure is explained", async () => {
+  await fresh.locator("h1", { hasText: "Connect an AI" }).waitFor();
+  const next = fresh.getByRole("button", { name: "Next" });
+  expect(await next.isDisabled(), "Next disabled before testing");
+  await fresh.getByRole("button", { name: "Test connection" }).click();
+  await fresh.waitForTimeout(150);
+  expect((await sentF("test_ai")).length === 1 && (await sentF("configure")).length >= 2, "saves, configures, tests");
+  await emitF({ event: "ai_test", ok: false, code: "auth", message: "401" });
+  await fresh.locator(".ob-fail", { hasText: "The API key was not accepted" }).waitFor();
+  expect(await next.isDisabled(), "still disabled after a failure");
+  await fresh.getByRole("button", { name: "Test connection" }).click();
+  await emitF({ event: "ai_test", ok: true, reply: "OK" });
+  await fresh.locator(".badge.ok", { hasText: "Connected" }).waitFor();
+  expect(await next.isEnabled(), "enabled after a pass");
+  await fresh.screenshot({ path: path.join(SHOTS, "onboarding-2-ai.png") });
+  await next.click();
+});
+await test("permissions step shows both permissions", async () => {
+  await fresh.locator("h1", { hasText: "Allow access" }).waitFor();
+  expect(await fresh.locator(".ob-perm").count() === 2, "two rows");
+  expect(await fresh.locator(".ob-perm .badge.ok").count() === 2, "granted badges");
+  await fresh.screenshot({ path: path.join(SHOTS, "onboarding-3-permissions.png") });
+  await fresh.getByRole("button", { name: "Next" }).click();
+});
+await test("knowledge step: Add files lists them; Next starts studying", async () => {
+  await fresh.locator("h1", { hasText: "Add your knowledge" }).waitFor();
+  await fresh.getByRole("button", { name: "Add files" }).click();
+  await fresh.locator(".file-name", { hasText: "slide.png" }).waitFor();
+  await fresh.screenshot({ path: path.join(SHOTS, "onboarding-4-knowledge.png") });
+  await fresh.getByRole("button", { name: "Next" }).click();
+  await fresh.waitForTimeout(150);
+  const conf = (await sentF("configure")).at(-1);
+  expect(conf.settings.knowledge.length === 2 && (await sentF("learn")).length >= 1, "configured with knowledge + learn");
+});
+await test("try step answers; Finish saves onboarded and opens the overlay", async () => {
+  await fresh.locator("h1", { hasText: "Try it" }).waitFor();
+  await emitF({ event: "status", state: "ready", text: "Ready" });
+  await fresh.locator(".ob-try .input").fill("What is this project?");
+  await fresh.keyboard.press("Enter");
+  await fresh.waitForTimeout(100);
+  expect((await sentF("ask"))[0]?.text === "What is this project?", "ask sent");
+  await emitF({ event: "question", text: "What is this project?", turn: 1, attachments: [] });
+  await emitF({ event: "answer_done", text: "A meeting assistant.\n- answers from your documents", turn: 1,
+                session: { input_tokens: 1, output_tokens: 1, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd: null } });
+  await fresh.locator(".ob-answer .lead", { hasText: "A meeting assistant." }).waitFor();
+  await fresh.screenshot({ path: path.join(SHOTS, "onboarding-5-try.png") });
+  await fresh.getByRole("button", { name: "Finish" }).click();
+  await fresh.locator(".composer").waitFor();
+  const saved = (await fresh.evaluate(() => window.__calls)).filter((c) => c.cmd === "plugin:store|set").at(-1);
+  expect(saved?.args.value.onboarded === true, "onboarded saved");
+});
+await test("Run setup again reopens the wizard", async () => {
+  await fresh.getByRole("button", { name: "Settings" }).click();
+  await fresh.getByRole("button", { name: "Run setup again" }).click();
+  await fresh.locator("h1", { hasText: "Welcome to Meeting Copilot" }).waitFor();
+});
+
 await test("no console errors", async () => {
   expect(consoleErrors.length === 0, consoleErrors.join(" | "));
 });

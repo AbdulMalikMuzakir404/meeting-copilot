@@ -35,6 +35,21 @@ grep '"event": "answer_done"' "$LOG" | tail -1 | python3 -c 'import json,sys; e=
   || fail "answer does not use the knowledge"
 echo "  ✓ answered from the knowledge through Claude"
 
+# Crash recovery: kill the engine; the app must restart it, re-apply settings and answer again.
+APPLOG="$HOME/Library/Application Support/Meeting Copilot/logs/app.log"
+readies=$(grep -c '"state": "ready"' "$LOG"); answers=$(grep -c '"event": "answer_done"' "$LOG")
+pkill -9 -f "python -m engine"
+for _ in $(seq 1 120); do [ "$(grep -c '"state": "ready"' "$LOG")" -gt "$readies" ] && break; sleep 1; done
+[ "$(grep -c '"state": "ready"' "$LOG")" -gt "$readies" ] || fail "engine was not restarted after a crash"
+tail -5 "$APPLOG" | grep -q "engine exited unexpectedly" || fail "crash not written to app.log"
+echo "  ✓ killed engine was restarted, re-configured and is Ready again (logged in app.log)"
+"$ROOT/native/macos/bin/presskey" 61 down; sleep 0.4
+say "What did the cookie ablation test find?"
+sleep 0.5; "$ROOT/native/macos/bin/presskey" 61 up
+for _ in $(seq 1 120); do [ "$(grep -c '"event": "answer_done"' "$LOG")" -gt "$answers" ] && break; sleep 1; done
+[ "$(grep -c '"event": "answer_done"' "$LOG")" -gt "$answers" ] || fail "no answer after the restart"
+echo "  ✓ answered again after the restart"
+
 cleanup
 if pgrep -f "python -m engine" >/dev/null || pgrep -f "native/macos/bin/syscap" >/dev/null; then fail "orphan engine/capture processes after quit"; fi
 echo "  ✓ quitting the app stops the engine and capture helper"

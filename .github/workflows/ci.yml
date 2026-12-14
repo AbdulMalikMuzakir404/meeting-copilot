@@ -24,6 +24,8 @@ jobs:
           bunx playwright install chromium
           node e2e/ui.e2e.mjs
           node e2e/public.e2e.mjs
+          VITE_PUBLIC_BUILD=1 bunx vite build
+          node e2e/csp.check.mjs
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2

@@ -22,10 +22,13 @@ question and shows you a short answer from *your* material.
 2. Open it and drag **Meeting Copilot** to **Applications**.
 3. Open the app. The beta is not yet signed by Apple, so macOS blocks it the first time:
    go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
-4. Allow **Screen & System Audio Recording** (to hear the meeting) and **Input Monitoring** (for the hold key)
-   when asked, then reopen the app.
-5. In **Settings → AI model**, paste an [Anthropic](https://console.anthropic.com) or
-   [OpenAI](https://platform.openai.com) API key. In **Settings → Knowledge**, add your documents.
+4. A short setup guides you through the rest: paste an [Anthropic](https://console.anthropic.com) or
+   [OpenAI](https://platform.openai.com) API key and test it, allow **Screen & System Audio Recording** (to hear the
+   meeting) and **Input Monitoring** (for the hold key), add your documents and try a first question.
+
+Something not working? **Settings → General → Copy diagnostics** and paste it into an
+[issue](https://github.com/AbdulMalikMuzakir404/meeting-copilot/issues) — it never contains your questions, documents
+or keys.
 
 Requirements: macOS 13+, Apple Silicon (M1 or newer), ~2 GB free disk for the speech model (downloaded on first use).
 The very first launch takes ~40 seconds while macOS prepares the speech model; after that it starts in seconds.

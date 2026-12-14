@@ -24,6 +24,14 @@ pub fn save_temp(app: AppHandle, bytes: Vec<u8>, ext: String) -> Result<String, 
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Lets the UI show thumbnails of files the user picked or dropped (the asset scope is otherwise the app cache only).
+#[tauri::command]
+pub fn allow_preview(app: AppHandle, paths: Vec<String>) {
+    for p in paths {
+        let _ = app.asset_protocol_scope().allow_file(p);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::sanitize_ext;
