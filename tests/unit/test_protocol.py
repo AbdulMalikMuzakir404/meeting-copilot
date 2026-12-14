@@ -104,6 +104,9 @@ def test_keychain_errors_are_reported():
     from engine.server.commands import HANDLERS
     from tests.unit.test_session import ready_engine
     events = []
-    HANDLERS["configure"][0](ready_engine(), {"settings": {}, "keychain_error": "anthropic: locked"},
-                             lambda e, **f: events.append((e, f)))
+    try:  # the provider itself may not be buildable on this machine (no Claude Code on CI): irrelevant here
+        HANDLERS["configure"][0](ready_engine(), {"settings": {}, "keychain_error": "anthropic: locked"},
+                                 lambda e, **f: events.append((e, f)))
+    except RuntimeError:
+        pass
     assert ("warning", "keychain") in [(e, f.get("code")) for e, f in events]
