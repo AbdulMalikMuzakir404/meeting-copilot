@@ -3,6 +3,7 @@ The server layer only talks to this class; nothing here knows about JSON or stdo
 import contextlib
 import threading
 from dataclasses import asdict
+from pathlib import Path
 
 from . import events as ev
 from .ai import make_provider, prompts
@@ -12,6 +13,7 @@ from .config import Settings, data_dir
 from .errors import classify
 from .knowledge import StudyCache, estimate_tokens, knowledge_files
 from .session import Assistant, LiveInput
+from .skills import load_skills
 from .speech import STT, read_wav
 
 
@@ -35,6 +37,7 @@ class Engine:
         self.pending, self._pending_lock = 0, threading.Lock()
         self.learning = False
         self.settings, self.keys = Settings(), {}
+        self.skills = load_skills()
         self.study = None
         self.assistant = Assistant(emit)
         self.live = LiveInput(emit, on_spoken=self._submit_spoken,
@@ -74,6 +77,15 @@ class Engine:
             self.keys = {k: v for k, v in keys.items() if v}
         s = self.settings
         self.assistant.stt = STT(s.stt_backend, s.meeting_language, self.keys.get("openai"))
+        self.skills = load_skills(s.skills_dir, s.disabled_skills, on_error=lambda path, e: self.emit(
+            ev.WARNING, code="skill", message=f"Skill skipped ({Path(path).parent.name}): {e}"))
+        self.assistant.user_skills = [k for k in self.skills if k.use == "user"]
+        everything = load_skills(s.skills_dir)  # including switched-off ones, for the Settings list
+        self.emit(ev.SKILLS, folder=s.skills_dir, skills=[
+            {"name": k.name, "description": k.description, "builtin": k.builtin, "use": k.use,
+             "enabled": k.name not in s.disabled_skills} for k in everything])
+        self.assistant.same_language = s.answer_language in ("", "same")
+        self.assistant.advise = s.advisor == "all"
         try:
             self.assistant.provider = make_provider(s.provider, self.keys.get(s.provider), s.model, s.effort,
                                                     s.claude_path)
@@ -83,13 +95,16 @@ class Engine:
         self._build_system()
         self.emit(ev.CONFIGURED, settings=asdict(s))
 
+    def answer_skills(self):
+        return [k for k in self.skills if k.use == "answer"]
+
     def _build_system(self):
         s = self.settings
         if self.study is not None:
-            self.assistant.system = prompts.system_prompt(self.study.notes, self.study.material,
-                                                          s.answer_language, s.context_mode)
+            self.assistant.system = prompts.system_prompt(self.study.notes, self.study.material, s.answer_language,
+                                                          s.context_mode, s.effort, self.answer_skills())
         elif self.assistant.system is not None:  # general mode (no knowledge): keep it in the current language
-            self.assistant.system = prompts.general_prompt(s.answer_language)
+            self.assistant.system = prompts.general_prompt(s.answer_language, s.effort, self.answer_skills())
 
     def learn(self, relearn=False):
         """Study the knowledge once (cached by content), then build the system prompt from the notes."""
@@ -122,14 +137,16 @@ class Engine:
         if not files:  # no documents: forget any earlier knowledge and answer from general knowledge
             self.study = None
             self.assistant.glossary = ""
-            self.assistant.system = prompts.general_prompt(self.settings.answer_language)
+            self.assistant.system = prompts.general_prompt(self.settings.answer_language, self.settings.effort,
+                                                           self.answer_skills())
             self.emit(ev.WARNING, code="no_knowledge",
                       message="No knowledge yet: answers come from general knowledge. Add documents in Settings → Knowledge.")
             self.emit(ev.KNOWLEDGE, files=[], tokens=0)
             return
 
         def learn_with_ai(material):
-            notes, usage = self.assistant.provider.ask(prompts.LEARN_PROMPT, material, max_tokens=32000)
+            notes, usage = self.assistant.provider.ask(prompts.LEARN_PROMPT, material, max_tokens=32000,
+                                                       advise=self.settings.advisor in ("study", "all"))
             self.assistant.usage.add(usage)
             return notes
 

@@ -1,8 +1,8 @@
 // Settings: sidebar navigation, one section component per page, and a save bar for unsaved changes.
 // To add a section: create sections/<Name>Section.tsx and add it to SECTIONS below (plus its i18n title key).
 import { useEffect, useState } from "react";
-import { ArrowLeft, AudioLines, BookOpen, Cpu, Keyboard, Languages, Settings2 } from "lucide-react";
-import type { ClaudeStatus } from "../../services/engine";
+import { ArrowLeft, AudioLines, BookOpen, Cpu, Keyboard, Languages, Settings2, Sparkles } from "lucide-react";
+import type { ClaudeStatus, SkillInfo } from "../../services/engine";
 import { t, type Key } from "../../shared/i18n";
 import type { AppSettings } from "../../shared/config";
 import { AiSection } from "./sections/AiSection";
@@ -11,25 +11,28 @@ import { KnowledgeSection } from "./sections/KnowledgeSection";
 import { LanguagesSection } from "./sections/LanguagesSection";
 import { ShortcutsSection } from "./sections/ShortcutsSection";
 import { SpeechSection } from "./sections/SpeechSection";
+import { SkillsSection } from "./sections/SkillsSection";
 import "./settings.css";
 
-export type Section = "general" | "ai" | "languages" | "knowledge" | "shortcuts" | "speech";
+export type Section = "skills" | "general" | "ai" | "languages" | "knowledge" | "shortcuts" | "speech";
 const SECTIONS: { id: Section; key: Key; icon: typeof Cpu }[] = [
   { id: "general", key: "general", icon: Settings2 },
   { id: "ai", key: "aiModel", icon: Cpu },
   { id: "languages", key: "languages", icon: Languages },
   { id: "knowledge", key: "knowledge", icon: BookOpen },
+  { id: "skills", key: "skills", icon: Sparkles },
   { id: "shortcuts", key: "shortcuts", icon: Keyboard },
   { id: "speech", key: "speech", icon: AudioLines },
 ];
 
 type Props = {
   initial: AppSettings; claude: ClaudeStatus | null; knowledgeTokens: number | null; learning: boolean;
+  skills: { folder: string; list: SkillInfo[] };
   dropped: string[]; onDroppedUsed: () => void; onClose: () => void; onSave: (s: AppSettings, relearn?: boolean) => Promise<void>;
   startSection?: Section; onCopyDiagnostics: () => Promise<void>; onRunSetup: () => void;
 };
 
-export default function SettingsPanel({ initial, claude, knowledgeTokens, learning, dropped, onDroppedUsed, onClose, onSave,
+export default function SettingsPanel({ initial, claude, knowledgeTokens, learning, skills, dropped, onDroppedUsed, onClose, onSave,
                                         startSection, onCopyDiagnostics, onRunSetup }: Props) {
   const [s, setS] = useState(initial);
   const [section, setSection] = useState<Section>(startSection ?? "general");
@@ -72,6 +75,7 @@ export default function SettingsPanel({ initial, claude, knowledgeTokens, learni
                                                       onStudyAgain={() => save(true)} />}
         {section === "shortcuts" && <ShortcutsSection {...sectionProps} />}
         {section === "speech" && <SpeechSection {...sectionProps} />}
+        {section === "skills" && <SkillsSection {...sectionProps} skills={skills} />}
 
         {dirty && (
           <div className="savebar">

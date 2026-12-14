@@ -10,6 +10,7 @@ LEARNED, KNOWLEDGE, CLAUDE_STATUS = "learned", "knowledge", "claude_status"
 QUESTION, ANSWER_DELTA, ANSWER_DONE = "question", "answer_delta", "answer_done"
 IMAGE_ATTACHED, SCREENSHOT_REQUEST = "image_attached", "screenshot_request"
 AI_TEST, DIAGNOSTICS = "ai_test", "diagnostics"
+SKILLS = "skills"
 
 # status states
 STARTING, LOADING, LEARNING, READY, RECORDING, PROCESSING = "starting", "loading", "learning", "ready", "recording", "processing"

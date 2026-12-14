@@ -24,6 +24,8 @@ export const restartApp = () => invoke("restart_app");
 export type AppInfo = { version: string; os: string; arch: string; app_log: string };
 export const appInfo = () => invoke<AppInfo>("app_info");
 export const openLogsFolder = () => invoke("open_logs_folder");
+/** Creates the user's skills folder if needed and shows it in Finder. */
+export const openSkillsFolder = () => invoke("open_skills_folder");
 
 /** Files dropped anywhere on the window. */
 export const onFileDrop = (handler: (paths: string[]) => void) =>

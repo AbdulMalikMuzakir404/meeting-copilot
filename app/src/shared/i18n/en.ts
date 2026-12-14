@@ -188,6 +188,20 @@ export const en = {
   obSkip: "Skip for now",
   obFinish: "Finish",
   obStep: "Step {n} of {total}",
+  skills: "Skills",
+  skillsDesc: "Skills teach the AI how to answer: natural spoken delivery, explaining concepts, defending decisions, handling numbers and unknowns. Add your own as Agent Skills (a folder with a SKILL.md).",
+  skillsAnswer: "Answering",
+  skillsMeeting: "Meeting summaries",
+  skillsYours: "Your skills",
+  skillsAdd: "Add your own skills",
+  skillsAddDesc: "Put each skill in its own folder with a SKILL.md (name + description, then instructions). It is used when a question matches its description.",
+  skillsOpen: "Open skills folder",
+  advisor: "Advisor (Claude Fable)",
+  advisorDesc: "A stronger model the AI consults before writing. Better study notes and summaries; slower.",
+  advisorNeedsApi: "Works with an Anthropic API key only (not with the Claude subscription).",
+  advisorOff: "Off",
+  advisorStudy: "Study + summaries",
+  advisorAll: "Everything (slower)",
 };
 
 export type Key = keyof typeof en;

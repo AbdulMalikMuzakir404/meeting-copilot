@@ -22,6 +22,7 @@ Three parts in one repository, talking over one small contract:
 | `speech/` | hold-to-talk `Recorder`, `STT` facade, backends (mlx / faster-whisper / OpenAI), `read_wav` | config, events |
 | `attachments/` | typed-prompt files: images, videos (frames + transcript), documents | config, events |
 | `capture/` | platform audio + global hotkeys (`base.Capture`; `mac.py`) | config, events |
+| `skills/` | Agent Skills (`SKILL.md`): built-in answering + meeting skills, the user's own skills folder, matching | — |
 | `session/` | one meeting: `Conversation`, `UsageMeter`, `Assistant` (answering), `LiveInput` (hold-to-talk, screenshot) | leaves |
 | `engine.py` | `Engine` facade: wires settings → provider/STT → knowledge → session | everything above |
 | `server/` | transport only: `protocol.py` (JSON lines), `worker.py` (job queue), `commands.py` (registry) | `engine`, `events`, `errors`, `logs` |
@@ -99,6 +100,19 @@ Events (stdout, field `event`): `status{state,text}` · `configured` · `learned
 `answer_done{text,turn,usage,session}` · `image_attached{attached}` · `screenshot_request` · `warning{message,code?}` · `error{message,code,cmd}` · `ai_test` · `diagnostics`.
 The Rust shell adds `engine_restarted` after it restarts a crashed engine (the UI then re-sends `configure` + `learn`).
 States: `starting, loading, learning, ready, recording, processing, error`. Types: `app/src/services/engine.ts`.
+
+## Answer quality: prompt, skills, advisor
+
+- `ai/prompts.py` holds the answer brief (what comes in, truth rules, length per response style, language).
+  The **skills** carry the delivery: `spoken-answer` (always) plus `explain-concept`, `defend-decision`,
+  `tricky-or-unknown`, `numbers-and-results`. They go in the cached system prompt; the user's own skills are matched
+  to each question by description and added to that question only (the cached prefix stays the same).
+- The **advisor** (`ai/providers/anthropic.py`, Anthropic API only) lets the answering model consult Claude Fable
+  once before writing. Setting `advisor`: off / study (study notes + meeting summaries, default) / all.
+- `tests/eval/answer_quality.py` grades real answers (16 questions, id + en) with a judge model:
+  `uv run python -m tests.eval.answer_quality <label>`; `--rejudge` grades saved answers again. Results:
+  `tests/eval/results/`. Baseline → current prompt: naturalness 2.00 → 3.88 (Sonnet), grounded 14 → 14/16,
+  language 15 → 16/16; Fable 5.2: 3.94, 16/16, 16/16 but ~12 s to the first word.
 
 ## How to extend
 

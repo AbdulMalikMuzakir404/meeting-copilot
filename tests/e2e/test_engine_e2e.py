@@ -4,6 +4,7 @@ Needs: macOS `say`, Claude Code installed and logged in."""
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -134,6 +135,14 @@ def test_03_typed_question_streams_an_answer_from_knowledge(engine):
     assert any(e["event"] == "question" for e in got) and any(e["event"] == "answer_delta" for e in got)
     assert "weakmap" in done["text"].lower()
     assert done["session"]["cost_usd"] is None  # subscription: no API billing
+
+
+def test_03b_answers_are_spoken_paragraphs_not_lists(engine):
+    """The spoken-answer skill: a bold direct first sentence, then flowing sentences - no bullet lists."""
+    done, _ = engine.ask("Why did the Naver scraper use a WeakMap for sessions?")
+    text = done["text"]
+    assert text.startswith("**") and not re.search(r"^\s*([-•*]|\d+[.)])\s", text, re.M), text
+    assert re.search(r"\b(I|we|my|our)\b", text, re.I), "first person"
 
 
 def test_04_answer_language_indonesian(engine, work):

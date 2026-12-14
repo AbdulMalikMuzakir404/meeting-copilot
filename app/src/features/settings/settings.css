@@ -31,3 +31,8 @@
 .savebar { position: sticky; bottom: 0; margin-top: auto; display: flex; justify-content: space-between; align-items: center;
   background: var(--card-2); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 6px 6px 14px; font-size: 13px;
   box-shadow: 0 -6px 24px rgba(11, 22, 27, 0.9); }
+.skill-list { display: flex; flex-direction: column; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.skill-list li { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm); padding: 9px 12px; }
+.skill-text { flex: 1; min-width: 0; }
+.skill-text .field-desc { margin-top: 2px; }

@@ -22,4 +22,7 @@ Image = tuple[bytes, str]  # (data, media_type)
 
 class Provider(Protocol):
     def ask(self, system: str, user: str, images: list[Image] | None = None,
-            on_delta: Callable[[str], None] | None = None, max_tokens: int = 16000) -> tuple[str, Usage]: ...
+            on_delta: Callable[[str], None] | None = None, max_tokens: int = 16000,
+            advise: bool = False) -> tuple[str, Usage]:
+        """advise: may consult a stronger advisor model first (providers without one ignore it)."""
+        ...

@@ -27,7 +27,9 @@ export type EngineEvent =
   | { event: "error"; message: string; code?: ErrorCode; cmd: string | null }
   | ({ event: "ai_test" } & AiTest)
   | { event: "diagnostics"; log: string }
-  | { event: "engine_restarted" };
+  | { event: "engine_restarted" }
+  | { event: "skills"; folder: string; skills: SkillInfo[] };
+export type SkillInfo = { name: string; description: string; builtin: boolean; use: "answer" | "meeting" | "user"; enabled: boolean };
 
 export function send(cmd: string, fields: Record<string, unknown> = {}) {
   return invoke("engine_send", { line: JSON.stringify({ cmd, ...fields }) });

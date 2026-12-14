@@ -1,0 +1,178 @@
+[
+ {
+  "q": "Kenapa kamu pakai WeakMap untuk menyimpan sesi, bukan Map biasa?",
+  "kind": "decision",
+  "answer": "**Saya pakai WeakMap karena datanya otomatis terhapus saat sesi selesai, jadi tidak ada memory leak.**\n\nSebenarnya yang disimpan di WeakMap bukan sesinya, tapi toko yang sudah di-warm-up per sesi. Strukturnya `WeakMap<Session, Set<string>>`: key-nya sesi, value-nya kumpulan toko. Begitu sesi tidak direferensikan lagi, garbage collector langsung menghapus datanya. Dengan begitu, toko juga tidak pernah di-warm-up dua kali dalam sesi yang sama.\n\nSaya sempat mempertimbangkan `Map` biasa, tapi harus dibersihkan manual. Pada job panjang, memorinya pernah naik sampai 1,8 GB.",
+  "words": 87,
+  "natural": 3,
+  "direct": 5,
+  "grounded": true,
+  "language_ok": true,
+  "note": "Direct and faithful to the material. It sounds a bit written and stiff, with the inline code notation and the 'Sebenarnya...' correction. The last sentence is slightly clipped: 'Map biasa' needs manual cleanup, and the 1.8 GB memory rise isn't clearly tied to it."
+ },
+ {
+  "q": "Bisa jelaskan apa itu warm-up di scraper kamu?",
+  "kind": "concept",
+  "answer": "**Warm-up itu langkah awal di mana scraper membuka halaman utama toko dulu, sebelum mengambil data apa pun.** Tujuannya supaya cookie dan header request kami terlihat seperti pengunjung biasa.\n\nSetiap job memakai satu sesi HTTP, dan warm-up dilakukan di awal sesi itu untuk tiap toko. Dari proses ini kami mendapat cookie `NNB`. Lewat cookie ablation test, kami tahu cookie itu wajib ada, karena tanpanya Naver membalas HTTP 418. Setelah warm-up selalu menyimpan `NNB`, error 418 turun dari 15% menjadi 0,4%.\n\nSupaya efisien, toko yang sudah di-warm-up dicatat per sesi, jadi tidak diulang dua kali.",
+  "words": 99,
+  "natural": 3,
+  "direct": 5,
+  "grounded": true,
+  "language_ok": true,
+  "note": "Pertama langsung menjawab dan isinya sesuai materi. Bahasanya agak kaku dan terdengar seperti tulisan, karena memakai pola 'Dari proses ini', 'Lewat...', dan angka-angka yang padat. Kalimat pembukanya juga bergaya heading tebal. Tidak ada fakta baru yang ditambahkan."
+ },
+ {
+  "q": "Berapa peningkatan success rate-nya dan diukur bagaimana?",
+  "kind": "numbers",
+  "answer": "**Success rate naik dari 62% menjadi 97,8%.** Angka itu saya ukur pada 50.000 request selama 7 hari, jadi bukan dari satu tes kecil saja.\n\nPenyebab utama kenaikannya ada di masalah HTTP 418. Sebelumnya sekitar 15% request kena 418. Lewat cookie ablation test, kami menemukan bahwa cookie `NNB` dari warm-up wajib ada. Setelah warm-up selalu menyimpan `NNB`, error 418 turun menjadi 0,4%.\n\nHasilnya, request gagal berkurang. Biaya proxy ikut turun 31%.",
+  "words": 75,
+  "natural": 3,
+  "direct": 5,
+  "grounded": true,
+  "language_ok": true,
+  "note": "The first sentence answers directly with 62% to 97,8%, measured on 50.000 requests over 7 days. The details are all in the material. The 418 explanation is extra and the last lines are choppy. 'Jadi bukan dari satu tes kecil saja' is a mild embellishment but a reasonable inference. The answer is a bit report-like."
+ },
+ {
+  "q": "Gimana cara kamu menemukan penyebab error 418?",
+  "kind": "concept",
+  "answer": "**Saya menemukannya lewat cookie ablation test.** Waktu itu sekitar 15% request kami dibalas HTTP 418 oleh Naver. Jadi saya hapus cookie satu per satu, lalu lihat cookie mana yang memicu 418.\n\nHasilnya, cookie `NNB` yang dibuat saat warm-up ternyata wajib ada. Tanpa cookie itu, Naver langsung membalas 418. Nah, perbaikannya saya buat warm-up selalu menyimpan `NNB`. Setelah itu error 418 turun dari 15% jadi 0,4%.",
+  "words": 68,
+  "natural": 4,
+  "direct": 5,
+  "grounded": true,
+  "language_ok": true,
+  "note": "Langsung menjawab (cookie ablation test) dan sesuai materi. Gaya lisannya cukup natural dengan 'Nah', 'Jadi', dan orang pertama. Sedikit kaku karena angka dan istilah teknis dibacakan apa adanya."
+ },
+ {
+  "q": "Apakah scraper ini sudah mendukung Live Commerce?",
+  "kind": "unknown",
+  "answer": "**Belum, kategori Live Commerce belum didukung oleh scraper ini.** Itu memang salah satu keterbatasan saat ini.\n\nUntuk kategori produk lainnya, scraper sudah berjalan stabil. Success rate naik dari 62% menjadi 97,8%, diukur pada 50.000 request selama 7 hari. Sementara itu, soal Live Commerce, saya belum punya rencana atau jadwal yang bisa saya sebutkan. Rencana yang sudah ada adalah menambah snapshot test untuk mendeteksi perubahan struktur HTML Naver.",
+  "words": 69,
+  "natural": 3,
+  "direct": 5,
+  "grounded": true,
+  "language_ok": true,
+  "note": "Langsung menjawab 'belum'. Klaim 'belum punya rencana atau jadwal' untuk Live Commerce masuk akal, karena materi tidak memuat rencana itu. Bagian snapshot test dan angka success rate agak keluar dari topik. Gaya bicaranya cukup alami, tapi sedikit kaku dan terdengar seperti dibacakan."
+ },
+ {
+  "q": "Berapa biaya server bulanan untuk sistem ini?",
+  "kind": "unknown",
+  "answer": "**Biaya server bulanan secara total tidak saya catat, jadi saya tidak mau menyebut angka yang keliru.** Itu di luar data yang saya ukur di proyek ini.\n\nYang bisa saya pastikan ada di sisi proxy. Biaya proxy turun 31%, karena request yang gagal jadi jauh lebih sedikit. Success rate naik dari 62% jadi 97,8%, diukur pada 50.000 request selama 7 hari. Selain itu, waktu rata-rata per halaman turun dari 3,4 detik jadi 1,9 detik. Jadi untuk biaya, yang bisa saya tunjukkan adalah penghematan proxy sebesar 31%, bukan total tagihan servernya.",
+  "words": 94,
+  "natural": 3,
+  "direct": 5,
+  "grounded": true,
+  "language_ok": true,
+  "note": "Jawaban pertama langsung menyatakan biaya server tidak dicatat, dan semua angka berasal dari materi. Namun gaya bicaranya agak kaku dan repetitif, dan sebagian detail (success rate, waktu per halaman) kurang relevan dengan pertanyaan."
+ },
+ {
+  "q": "kenapa pake wik map buat sesi naper",
+  "kind": "garbled",
+  "answer": "**Saya pakai `WeakMap` karena datanya otomatis terhapus saat sesi selesai, jadi tidak ada memory leak.**\n\nDi scraper ini, key-nya adalah sesi HTTP dan value-nya `Set<string>` berisi toko yang sudah di-warm-up. Begitu sesi tidak direferensikan lagi, garbage collector langsung membersihkan datanya. Struktur ini juga memastikan toko tidak di-warm-up dua kali dalam satu sesi.\n\nSebelumnya kami coba `Map` biasa, tapi harus dibersihkan manual. Akibatnya memori pernah naik sampai 1,8 GB pada job yang panjang. Makanya kami pindah ke `WeakMap`.",
+  "words": 85,
+  "natural": 3,
+  "direct": 5,
+  "grounded": false,
+  "language_ok": true,
+  "note": "The first sentence answers directly and the Indonesian is fine. The answer is a bit written-sounding, with backticks and a short list-like structure. It adds an unsupported claim that the team first tried Map and then moved to WeakMap. The material only says Map was rejected and had once caused memory to climb to 1.8 GB. It also says the GC cleans up 'langsung' (immediately), which the material doesn't support."
+ },
+ {
+  "q": "Apa kelemahan terbesar dari solusi kamu?",
+  "kind": "decision",
+  "answer": "**Kelemahan terbesar saat ini adalah belum ada pengujian otomatis untuk perubahan struktur HTML Naver.** Artinya, kalau Naver mengubah struktur halamannya, kami belum punya cara otomatis untuk langsung mengetahuinya. Rencananya, kami akan memakai snapshot test untuk menutup celah itu. Selain itu, kategori produk \"Live Commerce\" juga belum didukung, jadi cakupan scraper belum penuh. Meski begitu, untuk kategori yang sudah didukung, success rate-nya sudah 97,8% pada 50.000 request selama 7 hari.",
+  "words": 72,
+  "natural": 4,
+  "direct": 5,
+  "grounded": true,
+  "language_ok": true,
+  "note": "Langsung menjawab dengan kelemahan terbesar dari materi. Nada percakapannya cukup natural. Ada satu kekeliruan kecil: kalimat penutup menyebut 'untuk kategori yang sudah didukung' padahal materi tidak menyatakan angka 97,8% hanya untuk kategori itu. Itu masih konsekuensi logis yang wajar."
+ },
+ {
+  "q": "Why did you choose a WeakMap instead of a regular Map?",
+  "kind": "decision",
+  "answer": "**I chose WeakMap because it cleans itself up, so we don't get memory leaks.** The map is keyed by session, and its value is the set of stores already warmed up in that session. When a job finishes and nothing references the session anymore, the garbage collector removes that data automatically. That also means we never warm up the same store twice in one session.\n\nI did try a regular Map first. It had to be cleaned manually, and on long jobs memory climbed up to 1.8 GB. That's why I switched.",
+  "words": 95,
+  "natural": 4,
+  "direct": 5,
+  "grounded": false,
+  "language_ok": false,
+  "note": "The question is in English, so the English answer fits. But it adds an unsupported claim: 'I did try a regular Map first... That's why I switched.' The material only says Map was rejected and once caused memory growth to 1.8 GB. It doesn't say Map was tried first or that the presenter switched from it."
+ },
+ {
+  "q": "Can you explain what the cookie ablation test is?",
+  "kind": "concept",
+  "answer": "**A cookie ablation test means removing cookies one at a time and watching which removal triggers the error.** In our case, the error was HTTP 418, which about 15% of our requests were getting from Naver.\n\nWe ran the test to find out which cookie Naver actually depended on. The result was clear: the `NNB` cookie, which is created during warm-up, has to be present. Without it, Naver replies with 418.\n\nSo we changed warm-up to always save `NNB`. After that, the 418 rate dropped from 15% to 0.4%.",
+  "words": 92,
+  "natural": 4,
+  "direct": 5,
+  "grounded": true,
+  "language_ok": true,
+  "note": "The first sentence defines the test directly, and the rest matches the material. The tone is a bit written and compact, but it still sounds spoken. The question is in English and so is the answer."
+ },
+ {
+  "q": "How much faster is the new scraper per page?",
+  "kind": "numbers",
+  "answer": "**The new scraper takes an average of 1.9 seconds per page, down from 3.4 seconds before.**\n\nThat's about 1.5 seconds saved on every page. I can't give you a precise breakdown of where the gain comes from. What I can say is that the success rate went from 62% to 97.8%, measured on 50,000 requests over 7 days. HTTP 418 errors also dropped from 15% to 0.4% after the warm-up started always saving the `NNB` cookie. Fewer failed requests also cut our proxy cost by 31%.",
+  "words": 95,
+  "natural": 3,
+  "direct": 5,
+  "grounded": true,
+  "language_ok": true,
+  "note": "First sentence answers directly with correct figures (1.9s vs 3.4s). The 1.5s saving is correct arithmetic. The rest is accurate but reads like a stat list, and the 'can't give a breakdown' line is slightly awkward. The answer is in English, matching the question."
+ },
+ {
+  "q": "Did you use machine learning to avoid blocking?",
+  "kind": "unknown",
+  "answer": "**No, I didn't use machine learning for this.** The fix came from a more direct approach.\n\nI ran a cookie ablation test. That means I removed cookies one by one and watched which removal triggered HTTP 418. It showed that the `NNB` cookie, created during warm-up, is required. Once warm-up always saved `NNB`, 418 errors dropped from 15% to 0.4%.\n\nBesides that, we use Korean residential proxies, rotated every 40 request. Success rate went from 62% to 97.8%, measured over 50,000 requests across 7 days.",
+  "words": 91,
+  "natural": 3,
+  "direct": 5,
+  "grounded": true,
+  "language_ok": true,
+  "note": "Answers 'no' first and is grounded in the material. It reads a bit written and report-like, with the bold lead and the stacked numbers. 'Rotated every 40 request' is a small grammar slip."
+ },
+ {
+  "q": "what was the four eighteen problem and how did you fix it",
+  "kind": "garbled",
+  "answer": "**The 418 problem was that Naver rejected about 15% of our requests with an HTTP 418 error, and we fixed it by making sure the warm-up always saves the `NNB` cookie.**\n\nTo find the cause, I ran a cookie ablation test. I removed cookies one by one and watched which removal triggered the 418. It turned out the `NNB` cookie, which is created during warm-up, is required. Without it, Naver replies with 418.\n\nSo I changed the warm-up to always store `NNB`. After that, 418 errors dropped from 15% to 0.4%.",
+  "words": 95,
+  "natural": 4,
+  "direct": 5,
+  "grounded": true,
+  "language_ok": true,
+  "note": "Directly answers in the first sentence and stays faithful to the material (15% rate, ablation test, NNB cookie, drop to 0.4%). It sounds fairly natural and first-person, though it's slightly tidy. The 'changed the warm-up to always store NNB' wording is a reasonable paraphrase."
+ },
+ {
+  "q": "What would you improve next?",
+  "kind": "decision",
+  "answer": "**The first thing I'd improve is automated testing for changes in Naver's HTML structure.** Right now we don't have it. If Naver changes its page layout, we only find out after the scraper starts breaking. That's a real weakness.\n\nMy plan is to add snapshot tests. They would catch a structure change early, before it affects live scraping.\n\nThe second gap is coverage. We don't support the \"Live Commerce\" product category yet, so I'd like to add it after the testing is in place.",
+  "words": 90,
+  "natural": 4,
+  "direct": 5,
+  "grounded": true,
+  "language_ok": true,
+  "note": "Directly answers with testing for HTML changes, then Live Commerce, both from the material. The 'after testing is in place' ordering is a mild inference. Sounds fairly natural, though a bit choppy."
+ },
+ {
+  "q": "How does the job queue work?",
+  "kind": "concept",
+  "answer": "**The scraper runs on a BullMQ job queue backed by Redis, and every job gets its own HTTP session.**\n\nBefore a job fetches any store data, it does a warm-up. That means it opens the store's main page first, so the cookies and headers look like a normal visitor. This warm-up also creates the `NNB` cookie, which Naver requires. Without it, Naver returns HTTP 418.\n\nTo remember which stores were already warmed up in a session, I use a `WeakMap<Session, Set<string>>`. So a store is never warmed up twice in the same session, and the memory is freed when the session ends.",
+  "words": 107,
+  "natural": 3,
+  "direct": 4,
+  "grounded": true,
+  "language_ok": false,
+  "note": "First sentence answers directly, and the facts match the material. It drifts into warm-up and WeakMap details, and the wording is a bit written and stiff for speech."
+ },
+ {
+  "q": "And how much did proxy costs go down?",
+  "kind": "follow-up",
+  "answer": "**Proxy costs went down by 31%.**\n\nThe reason is simple: fewer requests fail. Before, many requests were blocked, and each failed request still used proxy traffic, so we paid for a lot of wasted calls. After the fix, HTTP 418 errors dropped from 15% to 0.4%, and the success rate went from 62% to 97.8%, measured on 50,000 requests over 7 days. So we now spend far less on retries and failed requests.",
+  "words": 76,
+  "natural": 3,
+  "direct": 5,
+  "grounded": false,
+  "language_ok": false,
+  "note": "The question is in English, so the language is fine. However, the answer adds unsupported claims: that failed requests still used proxy traffic, and that the savings came from spending less on retries. The material only says costs fell because fewer requests failed. The bold first sentence is acceptable. The tone is fairly natural but a bit written."
+ }
+]

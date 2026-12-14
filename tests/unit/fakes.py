@@ -8,7 +8,7 @@ class FakeProvider:
     def __init__(self):
         self.calls = []
 
-    def ask(self, system, user, images=None, on_delta=None, max_tokens=16000):
+    def ask(self, system, user, images=None, on_delta=None, max_tokens=16000, advise=False):
         self.calls.append((system, user, images))
         reply = "NOTES\nGLOSSARY: WeakMap, Naver" if max_tokens == 32000 else "Saya memakai WeakMap.\n- poin"
         for word in reply.split(" "):

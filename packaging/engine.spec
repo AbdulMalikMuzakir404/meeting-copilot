@@ -13,6 +13,7 @@ for pkg in packages:
     datas += d; binaries += b; hiddenimports += h
 for pkg in ["docx", "pptx"]:                       # their default templates
     datas += collect_data_files(pkg)
+datas += [("../engine/skills/builtin", "engine/skills/builtin")]  # the built-in SKILL.md files
 
 a = Analysis(
     ["engine_main.py"],

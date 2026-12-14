@@ -7,7 +7,7 @@ from .fakes import fake_claude
 
 
 def test_language_rule():
-    assert "same language" in prompts.language_rule("same")
+    assert "language the QUESTION" in prompts.language_rule("same")
     assert "Indonesian" in prompts.language_rule("id")
 
 
@@ -42,3 +42,37 @@ def test_claude_code_silence_watchdog(tmp_path, monkeypatch):
     with pytest.raises(TimeoutError) as e:
         claude_code.ClaudeCodeProvider("", "", str(fake)).ask("sys", "q")
     assert classify(e.value) == "timeout"
+
+
+def test_anthropic_advisor_request_shape_and_pairing(monkeypatch):
+    from engine.ai.providers import anthropic as mod
+    sent = {}
+
+    class Stream:
+        text_stream = iter(["ok"])
+
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+        def get_final_message(self):
+            u = type("U", (), {"input_tokens": 1, "output_tokens": 1, "cache_read_input_tokens": 0,
+                               "cache_creation_input_tokens": 0})()
+            return type("M", (), {"stop_reason": "end_turn", "usage": u,
+                                  "content": [type("B", (), {"type": "text", "text": "ok"})()]})()
+
+    class Beta:
+        class messages:
+            @staticmethod
+            def stream(**kw):
+                sent.update(kw)
+                return Stream()
+    p = mod.AnthropicProvider("sk-test", "claude-sonnet-5-5", "low")
+    p.client = type("C", (), {"beta": Beta, "messages": Beta.messages})()
+    text, _ = p.ask("sys", "question", advise=True)
+    assert text == "ok" and mod.ADVISOR_BETA in sent["betas"]
+    assert sent["tools"] == [{"type": "advisor_20260301", "name": "advisor", "model": "claude-fable-5-2", "max_uses": 1}]
+    assert "consult the advisor" in sent["messages"][0]["content"][-1]["text"]
+    sent.clear()
+    p.ask("sys", "question")                       # live answers: no advisor
+    assert "tools" not in sent
+    assert mod.advisor_for("claude-fable-5-2") is None and mod.advisor_for("my-custom-model") is None

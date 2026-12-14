@@ -166,7 +166,7 @@ def test_holding_the_key_during_an_answer_keeps_showing_recording():
     eng = ready_engine(events)
     seen = []
 
-    def ask(system, user, images=None, on_delta=None, max_tokens=0):
+    def ask(system, user, images=None, on_delta=None, max_tokens=0, advise=False):
         eng.live.press()                      # the user starts holding while this answer streams
         seen.append([f["state"] for e, f in events if e == "status"][-1])
         on_delta("x")

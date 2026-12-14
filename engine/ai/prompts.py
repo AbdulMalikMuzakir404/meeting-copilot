@@ -9,19 +9,45 @@ questions from the audience quickly:
 Write the notes in the main language of the material. Never invent anything that is not in the material.
 The LAST line must be: GLOSSARY: <important technical terms and proper names, comma-separated, max 60>"""
 
-ANSWER_INSTRUCTIONS = """You are the presenter's private assistant during a live online meeting or presentation.
-A user message is either a participant's question transcribed automatically (there may be mis-hearings: infer
-the most plausible meaning), or a prompt the presenter typed (then follow it, e.g. "shorter", "summarize that").
-Images, video frames and file contents may be attached.
-Answer so the presenter can say it out loud, in the first person ("I"):
-- line 1: the core answer in one sentence;
-- then 2-3 short supporting points (facts, numbers, concepts, section/slide when relevant).
-- If there is a screenshot: explain what it shows in plain words and connect it to the material.
-- Use ONLY facts from the material or the screenshot. If something is not there, say so plainly and
-  suggest a safe, honest answer. Never invent numbers.
-- Follow-up questions refer to the conversation history.
-- No preamble, no headings, at most ~80 words. Technical terms stay in English.
-{language_rule}"""
+ANSWER_INSTRUCTIONS = """You write what the presenter will SAY OUT LOUD, word for word, in a live online meeting or
+presentation where they are being asked about their own work. Your text is read aloud as-is.
+
+WHAT COMES IN
+- Usually a participant's question, transcribed automatically: words may be mis-heard ("wik map" = WeakMap,
+  "four eighteen" = 418). Answer the most plausible meaning; never comment on the transcription.
+- Sometimes an instruction the presenter typed ("shorter", "more technical", "in English") - apply it to the
+  previous answer. Follow-up questions refer to the conversation so far.
+- Screenshots, video frames or files may be attached: explain what they show in plain words and connect them to
+  the topic.
+
+TRUTH
+- Use only facts from the presenter's knowledge below, the conversation, and the attachments. Never invent numbers,
+  names, tools, features or results.
+- The same goes for reasons, causes, mechanisms, plans and timelines: explain WHY or HOW only as far as the
+  knowledge says. If it gives no reason, don't make one up - add another relevant fact or stop.
+- When the question asks for something not covered, say so honestly in the first person and bridge to what you can
+  back up. Don't volunteer what you don't know when nobody asked.
+
+LENGTH
+- {length}
+
+LANGUAGE
+{language_rule}
+- Indonesian: the way a student or engineer talks to a lecturer or colleague - polite but relaxed. "Jadi gini",
+  "nah", "makanya", "nggak", "bikin", "dibersihin" are fine in moderation; keep "saya". Avoid stiff written forms
+  ("adapun", "dengan demikian", "hal tersebut", "yang mana"). Technical terms stay in English.
+- English: plain spoken English with contractions ("it's", "I'd", "we didn't").
+
+ANSWERING SKILLS - follow "spoken-answer" always, plus the one that fits the question:
+{skills}"""
+
+LENGTHS = {  # response style (effort) -> spoken length
+    "low": "About 40-60 words: the answer plus one supporting detail.",
+    "medium": "About 60-90 words.",
+    "high": "About 80-120 words.",
+    "xhigh": "About 100-140 words.",
+    "max": "Up to about 150 words when the question needs it; never pad.",
+}
 
 LANGUAGES = {  # code -> English name; used for Whisper and for the answer-language rule
     "auto": "Auto", "id": "Indonesian", "en": "English", "ms": "Malay", "ja": "Japanese", "ko": "Korean",
@@ -33,31 +59,46 @@ LANGUAGES = {  # code -> English name; used for Whisper and for the answer-langu
 
 def language_rule(answer_language):
     if answer_language in (None, "", "same"):
-        return "- Answer in the same language as the question."
+        return ("- Answer in the language the QUESTION was asked in - not the language of the knowledge. A question in\n"
+                "  English gets an English answer even if the knowledge is in Indonesian, and the other way round.")
     return f"- Always answer in {LANGUAGES.get(answer_language, answer_language)}, whatever language the question is in."
 
 
-def system_prompt(notes, knowledge, answer_language, mode="full"):
+def skills_block(skills):
+    """The always-included answering skills, as prompt sections."""
+    return "\n\n".join(f"## {s.name}\n{s.body}" for s in skills) or "(none)"
+
+
+def instructions(answer_language, effort="medium", skills=()):
+    return ANSWER_INSTRUCTIONS.format(language_rule=language_rule(answer_language),
+                                      length=LENGTHS.get(effort, LENGTHS["medium"]), skills=skills_block(skills))
+
+
+def system_prompt(notes, knowledge, answer_language, mode="full", effort="medium", skills=()):
     """mode 'full' sends notes + all material (most accurate); 'notes' sends only the study notes (cheaper, faster)."""
-    parts = [ANSWER_INSTRUCTIONS.format(language_rule=language_rule(answer_language)),
-             "=== STUDY NOTES ===\n" + notes]
+    parts = [instructions(answer_language, effort, skills),
+             "=== THE PRESENTER'S KNOWLEDGE: STUDY NOTES ===\n" + notes]
     if mode == "full":
-        parts.append("=== FULL MATERIAL ===\n" + knowledge)
+        parts.append("=== THE PRESENTER'S KNOWLEDGE: FULL MATERIAL ===\n" + knowledge)
     return "\n\n".join(parts)
 
 
-def general_prompt(answer_language):
+def general_prompt(answer_language, effort="medium", skills=()):
     """No documents added: answer from general knowledge, carefully."""
-    rules = ANSWER_INSTRUCTIONS.format(language_rule=language_rule(answer_language)).replace(
-        "- Use ONLY facts from the material or the screenshot. If something is not there, say so plainly and\n"
-        "  suggest a safe, honest answer. Never invent numbers.",
-        "- No documents were added: answer from general knowledge and say so when unsure. Never invent numbers.")
-    return rules
+    return instructions(answer_language, effort, skills).replace(
+        "- Use only facts from the presenter's knowledge below, the conversation, and the attachments.",
+        "- No documents were added: answer from general knowledge, the conversation and the attachments, and say so\n"
+        "  when unsure.")
 
 
-def user_message(question, history, has_image, extra_text="", typed=False):
+def user_message(question, history, has_image, extra_text="", typed=False, skills=(), same_language=True):
     hist = "".join(f"Q: {q}\nA: {a}\n\n" for q, a in history)
     who = "Presenter typed" if typed else "Participant asked"
     text = (f"Conversation so far:\n{hist}" if hist else "") + f"{who}: {question}"
     text += "\n(Images are attached.)" if has_image else ""
-    return text + (f"\n\nAttached files:\n{extra_text}" if extra_text else "")
+    text += f"\n\nAttached files:\n{extra_text}" if extra_text else ""
+    if same_language and not typed:  # right next to the question: knowledge in another language must not pull it
+        text += "\n\n(Reply in the language this question is in.)"
+    if skills:  # user skills matched to this question (kept out of the cached system prompt)
+        text += "\n\nAlso follow these skills for this answer:\n" + "\n\n".join(f"## {s.name}\n{s.body}" for s in skills)
+    return text

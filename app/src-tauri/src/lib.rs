@@ -42,6 +42,7 @@ pub fn run() {
             permissions::restart_app,
             logs::app_info,
             logs::open_logs_folder,
+            logs::open_skills_folder,
             window::set_private,
             secrets::secret_status,
             secrets::secret_set,

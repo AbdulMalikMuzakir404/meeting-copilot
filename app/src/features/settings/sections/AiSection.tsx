@@ -53,6 +53,11 @@ export function AiSection({ lang, s, set, update, claude }: SectionProps & { cla
         {!isPreset && <input className="input" placeholder={t(lang, "customModel")} value={s.model}
                              onChange={(e) => set("model", e.target.value)} />}
       </Field>
+      <Field title={t(lang, "advisor")} desc={t(lang, s.provider === "anthropic" ? "advisorDesc" : "advisorNeedsApi")}>
+        <Segmented value={s.advisor} onChange={(v) => set("advisor", v)}
+                   options={[{ value: "off", label: t(lang, "advisorOff") }, { value: "study", label: t(lang, "advisorStudy") },
+                             { value: "all", label: t(lang, "advisorAll") }]} />
+      </Field>
       <Field title={t(lang, "speed")} desc={t(lang, `effortDesc_${effort}` as Key)}>
         <Segmented value={s.effort} onChange={(v) => set("effort", v)}
                    options={EFFORTS.map((e) => ({ value: e, label: t(lang, `effort_${e}` as Key) }))} />

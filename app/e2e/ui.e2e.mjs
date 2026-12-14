@@ -556,6 +556,36 @@ await test("the keychain warning from a configure survives that same apply", asy
   await page.locator(".notice .icon-btn").click();
 });
 
+await test("Skills: built-in and own skills listed, switchable; folder opens", async () => {
+  await emit({ event: "skills", folder: "/Users/x/Documents/Meeting Copilot/skills", skills: [
+    { name: "spoken-answer", description: "How every answer must sound", builtin: true, use: "answer", enabled: true },
+    { name: "meeting-summary", description: "Writing the summary", builtin: true, use: "meeting", enabled: true },
+    { name: "investor-pitch", description: "Investor questions", builtin: false, use: "user", enabled: true }] });
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.locator(".nav", { hasText: "Skills" }).click();
+  await page.locator(".skill-list li", { hasText: "investor-pitch" }).waitFor();
+  expect(await page.locator(".skill-list li").count() === 3, "three skills");
+  await shot("settings-skills");
+  await page.locator(".skill-list li", { hasText: "investor-pitch" }).getByRole("switch").click();
+  await reset();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.waitForTimeout(150);
+  expect((await sent("configure")).at(-1).settings.disabled_skills.includes("investor-pitch"), "switched off");
+  await page.getByRole("button", { name: "Open skills folder" }).click();
+  expect((await calls("open_skills_folder")).length === 1, "opens the folder");
+  await page.getByRole("button", { name: "Close" }).click();
+});
+await test("AI model: Fable listed, advisor setting explains API-key need", async () => {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator(".nav", { hasText: "AI model" }).click();
+  await page.getByText("Works with an Anthropic API key only").waitFor();
+  await page.locator(".select-trigger").first().click();
+  await page.getByRole("option", { name: /Claude Fable 5.2/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await shot("settings-ai-advisor");
+  await page.getByRole("button", { name: "Close" }).click();
+});
+
 await test("no console errors", async () => {
   expect(consoleErrors.length === 0, consoleErrors.join(" | "));
 });

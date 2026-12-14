@@ -45,6 +45,14 @@ pub fn app_info(app: AppHandle) -> AppInfo {
     }
 }
 
+/// The user's own Agent Skills live here (matches the engine's default `skills_dir`).
+#[tauri::command]
+pub fn open_skills_folder(app: AppHandle) -> Result<(), String> {
+    let dir = app.path().document_dir().map_err(|e| e.to_string())?.join("Meeting Copilot").join("skills");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn open_logs_folder(app: AppHandle) -> Result<(), String> {
     let dir = log_dir(&app).ok_or("no log folder")?;

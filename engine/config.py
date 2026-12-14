@@ -26,6 +26,9 @@ class Settings:
     claude_path: str = ""                  # optional explicit path to the Claude Code CLI
     hold_key: int = 61                     # macOS keycode: 61 right Option, 54 right Command, 62 right Control, 60 right Shift
     shot_key: int = 54
+    skills_dir: str = str(Path.home() / "Documents" / "Meeting Copilot" / "skills")  # the user's own SKILL.md folders
+    disabled_skills: list = field(default_factory=list)  # skill names switched off
+    advisor: str = "study"                 # off | study (study notes + meeting summaries) | all (also live answers)
 
     @classmethod
     def from_dict(cls, d):

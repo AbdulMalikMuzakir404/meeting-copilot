@@ -4,6 +4,7 @@ from ..ai import Cancelled
 from ..ai import prompts
 from ..attachments import prepare
 from ..knowledge import extract
+from ..skills import match_skills
 from .conversation import Conversation
 from .usage import UsageMeter
 
@@ -16,6 +17,9 @@ class Assistant:
         self.provider = self.stt = None
         self.system = None      # system prompt (instructions + study notes + material); None until learned
         self.glossary = ""      # helps speech recognition with names and terms
+        self.user_skills = []   # the user's own skills, matched to each question
+        self.same_language = True  # answer language "same as the question"
+        self.advise = False        # let the AI consult the advisor on live answers (slower)
         self.answering = False  # an answer is being generated (see is_answering)
         self.answer_turn = 0
         self.status_muted = lambda: False  # while the user holds the ask key, "recording" owns the status
@@ -81,8 +85,10 @@ class Assistant:
             self.emit(ev.ANSWER_DELTA, text=text, turn=turn)
 
         try:
-            user = prompts.user_message(question, conv.history, bool(images), extra_text, typed)
-            ans, usage = self.provider.ask(self.system, user, images=list(images), on_delta=on_delta)
+            user = prompts.user_message(question, conv.history, bool(images), extra_text, typed,
+                                        match_skills(question, self.user_skills), self.same_language)
+            ans, usage = self.provider.ask(self.system, user, images=list(images), on_delta=on_delta,
+                                           advise=self.advise)
         except Cancelled:
             return None
         if not conv.is_current(turn):  # cancelled after the last chunk: drop it quietly

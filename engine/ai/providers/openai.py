@@ -13,7 +13,7 @@ class OpenAIProvider:
         self.client = openai.OpenAI(api_key=api_key or None, timeout=120.0, max_retries=2)
         self.model, self.effort = model or "gpt-6.1-sol", effort or None
 
-    def ask(self, system, user, images=None, on_delta=None, max_tokens=16000):
+    def ask(self, system, user, images=None, on_delta=None, max_tokens=16000, advise=False):
         content = [{"type": "input_text", "text": user}] + [
             {"type": "input_image", "image_url": f"data:{mt};base64," + base64.b64encode(data).decode()}
             for data, mt in images or []]

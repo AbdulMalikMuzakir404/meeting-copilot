@@ -7,6 +7,7 @@ from ..base import Usage
 
 # $ per 1M tokens: (input, output, cache read). 1-hour cache writes cost 2x input.
 PRICES = {
+    "claude-fable-5-2": (8.00, 40.00, 0.80),
     "claude-opus-5-5": (4.00, 20.00, 0.20),
     "claude-sonnet-5-5": (2.00, 10.00, 0.10),
     "claude-haiku-5-5": (0.10, 0.50, 0.01),
@@ -15,12 +16,29 @@ PRICES = {
 FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5"}
 
 
+# Advisor tool (beta): a stronger model the answering model may consult once before writing. Valid pairs only
+# (an invalid pair is a 400); advice comes back encrypted and is not part of the answer text.
+ADVISOR_BETA, ADVISOR_MODEL = "advisor-tool-2026-03-01", "claude-fable-5-2"
+ADVISOR_OK_FOR = {"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5"}
+ADVISOR_NUDGE = "\n\n(Before you write, consult the advisor once about the best structure and what matters most.)"
+
+
+def advisor_for(model):
+    """The advisor model to pair with `model`, or None when there is no valid, useful pairing."""
+    return ADVISOR_MODEL if model in ADVISOR_OK_FOR else None
+
+
 class AnthropicProvider:
     def __init__(self, api_key, model, effort):
         self.client = anthropic.Anthropic(api_key=api_key or None, timeout=120.0, max_retries=2)
         self.model, self.effort = model or "claude-opus-5-5", effort or None
+        self.advisor = advisor_for(self.model)
 
-    def ask(self, system, user, images=None, on_delta=None, max_tokens=16000):
+    def ask(self, system, user, images=None, on_delta=None, max_tokens=16000, advise=False):
+        """advise=True lets the model consult the advisor (slower; used for studying and meeting summaries)."""
+        advise = advise and self.advisor is not None
+        if advise:
+            user += ADVISOR_NUDGE
         content = [{"type": "image", "source": {"type": "base64", "media_type": mt,
                                                 "data": base64.standard_b64encode(data).decode()}}
                    for data, mt in images or []] + [{"type": "text", "text": user}]
@@ -32,11 +50,15 @@ class AnthropicProvider:
         )
         if self.effort:
             params["output_config"] = {"effort": self.effort}
+        betas, extra = [], {}
         if self.model in FALLBACK_MODELS:
-            stream_cm = self.client.beta.messages.stream(
-                betas=["server-side-fallback-2026-07-01"], fallbacks="default", **params)
-        else:
-            stream_cm = self.client.messages.stream(**params)
+            betas.append("server-side-fallback-2026-07-01")
+            extra["fallbacks"] = "default"
+        if advise:
+            betas.append(ADVISOR_BETA)
+            params["tools"] = [{"type": "advisor_20260301", "name": "advisor", "model": self.advisor, "max_uses": 1}]
+        stream_cm = (self.client.beta.messages.stream(betas=betas, **extra, **params) if betas
+                     else self.client.messages.stream(**params))
         with stream_cm as stream:
             for text in stream.text_stream:
                 on_delta and on_delta(text)

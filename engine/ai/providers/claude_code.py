@@ -93,7 +93,7 @@ class ClaudeCodeProvider:
             raise RuntimeError("Claude Code is not installed or not found. Install it, or set its path in Settings.")
         self.model, self.effort = model or "", effort or ""
 
-    def ask(self, system, user, images=None, on_delta=None, max_tokens=16000):
+    def ask(self, system, user, images=None, on_delta=None, max_tokens=16000, advise=False):
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as sf:
             sf.write(system)
         cmd = [self.path, "-p", "--safe-mode", "--tools", "", "--system-prompt-file", sf.name,

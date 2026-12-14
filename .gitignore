@@ -8,3 +8,6 @@ target/
 dist/
 native/macos/bin/
 build/
+
+# answer-quality eval: cached study notes
+tests/eval/.data*/

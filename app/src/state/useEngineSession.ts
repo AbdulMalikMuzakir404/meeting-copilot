@@ -2,7 +2,7 @@
 // usage, Claude login state, knowledge size, warnings and the pending screenshot.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { onEngineEvent, send, type AiTest, type Attachment, type ClaudeStatus, type EngineState, type ErrorCode,
-         type SessionUsage } from "../services/engine";
+         type SessionUsage, type SkillInfo } from "../services/engine";
 import { captureScreen, setPrivate } from "../services/native";
 import { engineSettings, type AppSettings } from "../shared/config";
 
@@ -27,6 +27,7 @@ export function useEngineSession() {
   const [usage, setUsage] = useState<SessionUsage | null>(null);
   const [claude, setClaude] = useState<ClaudeStatus | null>(null);
   const [knowledgeTokens, setKnowledgeTokens] = useState<number | null>(null);
+  const [skills, setSkills] = useState<{ folder: string; list: SkillInfo[] }>({ folder: "", list: [] });
   const turn = useRef(0);
   const errorCode = useRef<ErrorCode | undefined>(undefined);
   const lastSettings = useRef<AppSettings | null>(null);
@@ -110,6 +111,7 @@ export function useEngineSession() {
           setNotice((n) => (n && rank(n.code) < rank(e.code) ? n : { message: e.message, code: e.code }));
           break;
         case "ai_test": setAiTest(e); break;
+        case "skills": setSkills({ folder: e.folder, list: e.skills }); break;
         case "diagnostics": diagWaiter.current?.(e.log); diagWaiter.current = null; break;
         case "engine_restarted": if (lastSettings.current) apply(lastSettings.current); break;
       }
@@ -118,7 +120,7 @@ export function useEngineSession() {
   }, [takeShot, apply]);
 
   const dismissNotice = useCallback(() => setNotice(null), []);
-  return { status, asked, answer, shot, notice, usage, claude, knowledgeTokens, aiTest, aiTestedFor, apply, takeShot, clearShot,
+  return { status, asked, answer, shot, notice, usage, claude, knowledgeTokens, skills, aiTest, aiTestedFor, apply, takeShot, clearShot,
            clearAnswer, testAi, engineLog, dismissNotice };
 }
 
