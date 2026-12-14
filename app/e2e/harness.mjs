@@ -1,0 +1,48 @@
+// Shared E2E harness: a Vite dev server for the UI and a fake Tauri IPC that records every invoke().
+import { spawn } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+// Runs in the page before the app: fake Tauri internals that record calls and expose event handlers.
+export const STUB = (settings) => {
+  let n = 1;
+  const cbs = {};
+  window.__calls = [];
+  window.__handlers = {};
+  window.__pick = { files: ["/tmp/a/slide.png", "/tmp/a/demo.mov"], folders: ["/tmp/notes-vault"] };
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+  window.__TAURI_INTERNALS__ = {
+    metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
+    transformCallback(cb) { const id = n++; cbs[id] = cb; return id; },
+    unregisterCallback(id) { delete cbs[id]; },
+    convertFileSrc(p) { return "data:image/gif;base64,R0lGODlhAQABAAAAACw="; },
+    async invoke(cmd, args) {
+      window.__calls.push({ cmd, args: JSON.parse(JSON.stringify(args ?? {})) });
+      if (cmd === "plugin:store|load") return 1;
+      if (cmd === "plugin:store|get") return [settings, true];
+      if (cmd === "plugin:event|listen") { window.__handlers[args.event] = cbs[args.handler]; return n++; }
+      if (cmd === "pick_paths") return args.directory ? window.__pick.folders : window.__pick.files;
+      if (cmd === "capture_screen") return "/tmp/shot.png";
+      if (cmd === "secret_get") return null;
+      return null;
+    },
+  };
+};
+
+
+/** Own dev server on its own port; --bypass-lock lets it run next to a `tauri dev` session. */
+export async function startVite(port, env = {}) {
+  const vite = spawn("bunx", ["vite", "--port", String(port), "--strictPort", "--bypass-lock"],
+                     { cwd: APP, stdio: "pipe", env: { ...process.env, ...env } });
+  process.on("exit", () => vite.kill());
+  let log = "";
+  await new Promise((ok, fail) => {
+    const t = setTimeout(() => fail(new Error("vite did not start:\n" + log)), 30000);
+    const onData = (d) => { log += d; if (log.includes("Local")) { clearTimeout(t); ok(); } };
+    vite.stdout.on("data", onData);
+    vite.stderr.on("data", onData);
+  });
+  return vite;
+}

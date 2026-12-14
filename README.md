@@ -1,41 +1,73 @@
+<p align="center"><img src="packaging/icon/icon.png" width="112" alt=""></p>
+
 # Meeting Copilot
 
-A desktop assistant for live meetings and presentations (macOS now, Windows next). It studies your documents once,
-then answers questions you hold a key for — or type — using Claude (your Claude subscription, or an API key) or OpenAI.
+A desktop assistant for live meetings and presentations. Give it your documents once — slides, reports, notes, an
+Obsidian folder — and while someone asks you a question, **hold one key**: it listens to the meeting, understands the
+question and shows you a short answer from *your* material.
 
-## Run (development, macOS)
+- **Hold-to-ask** on the meeting audio (Zoom, Meet, Teams…) — no bot joins your call
+- **Learns your knowledge once** (docx, pdf, pptx, md, txt, Obsidian) and remembers it
+- **Type a question** and attach images, videos or files; **capture the screen** for visual questions
+- **Any language**: pick the meeting language and the answer language (e.g. English questions, Indonesian answers)
+- **Your AI, your key**: Anthropic (Claude) or OpenAI; your keys stay in the OS keychain
+- Speech-to-text runs **on your computer** (Whisper)
+- Optional **private overlay** that hides the window from screen sharing
+
+> **Status: v0.1 beta** — macOS on Apple Silicon. Windows is in progress. Feedback very welcome.
+
+## Install (macOS, Apple Silicon)
+
+1. Download the `.dmg` from the [latest release](https://github.com/AbdulMalikMuzakir404/meeting-copilot/releases).
+2. Open it and drag **Meeting Copilot** to **Applications**.
+3. Open the app. The beta is not yet signed by Apple, so macOS blocks it the first time:
+   go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+4. Allow **Screen & System Audio Recording** (to hear the meeting) and **Input Monitoring** (for the hold key)
+   when asked, then reopen the app.
+5. In **Settings → AI model**, paste an [Anthropic](https://console.anthropic.com) or
+   [OpenAI](https://platform.openai.com) API key. In **Settings → Knowledge**, add your documents.
+
+Requirements: macOS 13+, Apple Silicon (M1 or newer), ~2 GB free disk for the speech model (downloaded on first use).
+The very first launch takes ~40 seconds while macOS prepares the speech model; after that it starts in seconds.
+
+## Privacy
+
+Nothing is sent to us — there is no server. Audio is transcribed on your computer. The text of a question, your study
+notes, and any screenshot or file you attach are sent to the AI provider you chose (Anthropic or OpenAI) to get the
+answer. Settings stay on your computer; API keys stay in your OS keychain.
+
+Please follow the rules of your meeting or event, and ask participants before recording anyone.
+
+## Development
 
 ```bash
-./scripts/build_native.sh          # audio + hotkey helper
+uv sync && ./scripts/build_native.sh
 cd app && bun install && bun run tauri dev
 ```
-Needs: Rust, bun, uv, Claude Code logged in (or an API key), and permissions for the terminal:
-Screen & System Audio Recording, Input Monitoring.
-
-## Test
-
-```bash
-./scripts/test_all.sh
-```
-
-## Layout
+Tests: `./scripts/test_all.sh` (details in [CONTRIBUTING.md](CONTRIBUTING.md)).
+How the code is organised, the rules between modules and how to extend it: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ```
 engine/        Python engine (knowledge, ai, speech, attachments, capture, session, server)
 app/           Tauri app: src-tauri/ (Rust shell) and src/ (React UI)
 native/macos/  syscap.swift: system audio + global hold keys
+packaging/     PyInstaller spec, app icon
 tests/         unit/ (incl. architecture rules) and e2e/
 scripts/       build and test runners
 ```
-See [ARCHITECTURE.md](ARCHITECTURE.md) for modules, rules, the app↔engine protocol and how to extend it.
 
-## Build an installer (macOS)
+### Build an installer
 
 ```bash
-./scripts/build_engine.sh                       # frozen engine → dist/engine (no Python needed on the user's Mac)
-cd app && bun run tauri build                    # → src-tauri/target/release/bundle/dmg/*.dmg
-VITE_PUBLIC_BUILD=1 bun run tauri build          # public build: hides the Claude-subscription provider
+./scripts/build_engine.sh                          # frozen engine → dist/engine (no Python needed by users)
+cd app && VITE_PUBLIC_BUILD=1 bun run tauri build    # → src-tauri/target/release/bundle/dmg/
 ```
-Notes: the build has no Apple Developer signature yet, so on first open users go to System Settings → Privacy &
-Security → Open Anyway. First launch compiles Metal shaders (~40 s, once); later launches take a few seconds.
-The speech model (~1.6 GB) downloads on first use.
+`VITE_PUBLIC_BUILD=1` hides the Claude-subscription provider, which is meant for personal builds only.
+
+## Contributing
+
+Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Abdul Malik Muzakir

@@ -1,12 +1,10 @@
 // UI end-to-end tests: the real React app in Chromium, with Tauri IPC replaced by a recorder.
 // Every invoke() the UI makes is captured, engine events are injected. Run: bun run test:ui
-import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { APP, STUB, startVite } from "./harness.mjs";
 
-const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 1431;
 const SHOTS = path.join(APP, "e2e", "screenshots");
 mkdirSync(SHOTS, { recursive: true });
@@ -17,32 +15,6 @@ const SETTINGS = {
   private_overlay: false, knowledge: ["/tmp/kn/Laporan.docx"],
 };
 
-// Runs in the page before the app: fake Tauri internals that record calls and expose event handlers.
-const STUB = (settings) => {
-  let n = 1;
-  const cbs = {};
-  window.__calls = [];
-  window.__handlers = {};
-  window.__pick = { files: ["/tmp/a/slide.png", "/tmp/a/demo.mov"], folders: ["/tmp/notes-vault"] };
-  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
-  window.__TAURI_INTERNALS__ = {
-    metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
-    transformCallback(cb) { const id = n++; cbs[id] = cb; return id; },
-    unregisterCallback(id) { delete cbs[id]; },
-    convertFileSrc(p) { return "data:image/gif;base64,R0lGODlhAQABAAAAACw="; },
-    async invoke(cmd, args) {
-      window.__calls.push({ cmd, args: JSON.parse(JSON.stringify(args ?? {})) });
-      if (cmd === "plugin:store|load") return 1;
-      if (cmd === "plugin:store|get") return [settings, true];
-      if (cmd === "plugin:event|listen") { window.__handlers[args.event] = cbs[args.handler]; return n++; }
-      if (cmd === "pick_paths") return args.directory ? window.__pick.folders : window.__pick.files;
-      if (cmd === "capture_screen") return "/tmp/shot.png";
-      if (cmd === "secret_get") return null;
-      return null;
-    },
-  };
-};
-
 const results = [];
 let beforeEach = async () => {};
 async function test(name, fn) {
@@ -51,16 +23,7 @@ async function test(name, fn) {
 }
 function expect(cond, msg) { if (!cond) throw new Error(msg); }
 
-// Own dev server on another port; --bypass-lock lets it run next to a `tauri dev` session.
-const vite = spawn("bunx", ["vite", "--port", String(PORT), "--strictPort", "--bypass-lock"], { cwd: APP, stdio: "pipe" });
-process.on("exit", () => vite.kill());
-let viteLog = "";
-await new Promise((ok, fail) => {
-  const t = setTimeout(() => fail(new Error("vite did not start:\n" + viteLog)), 30000);
-  const onData = (d) => { viteLog += d; if (viteLog.includes("Local")) { clearTimeout(t); ok(); } };
-  vite.stdout.on("data", onData);
-  vite.stderr.on("data", onData);
-});
+const vite = await startVite(PORT);
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 600, height: 632 }, deviceScaleFactor: 2 });

@@ -10,7 +10,7 @@ run() {  # run <name> <command...>
 }
 run "A. engine unit + architecture"   uv run pytest -q
 run "B. engine E2E (Claude, real)"    uv run pytest -m e2e -q
-run "C. UI E2E + frontend rules"     bash -c "cd app && bunx tsc --noEmit -p . && node e2e/architecture.check.mjs && node e2e/ui.e2e.mjs"
+run "C. UI E2E + frontend rules"     bash -c "cd app && bunx tsc --noEmit -p . && node e2e/architecture.check.mjs && node e2e/ui.e2e.mjs && node e2e/public.e2e.mjs"
 run "D. full-app smoke (Tauri+audio)" ./scripts/e2e_app.sh
 run "E. Rust tests"                   bash -c "cd app/src-tauri && cargo test --quiet 2>&1 | grep -E 'test result' ; cargo test --quiet >/dev/null 2>&1"
 echo; echo "════════ SUMMARY ════════"

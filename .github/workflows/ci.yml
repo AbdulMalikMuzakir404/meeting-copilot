@@ -1,0 +1,34 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: macos-14   # Apple Silicon: the engine's speech stack (MLX) needs it
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+      - name: Engine unit tests + architecture rules
+        run: uv sync --frozen && uv run pytest -q
+
+      - uses: oven-sh/setup-bun@v2
+      - name: UI type-check, layer rules, UI E2E
+        working-directory: app
+        run: |
+          bun install --frozen-lockfile
+          bunx tsc --noEmit -p .
+          node e2e/architecture.check.mjs
+          bunx playwright install chromium
+          node e2e/ui.e2e.mjs
+          node e2e/public.e2e.mjs
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: Rust tests
+        # tauri-build checks that bundled resources exist; the real engine build is not needed for tests
+        run: mkdir -p dist/engine && cd app/src-tauri && cargo test --quiet
