@@ -71,10 +71,28 @@ class MeetingStore:
         return m
 
     def lines(self):
+        """Transcript lines in time order ("me" lines are written a few seconds late, after the echo check)."""
         p = self.folder / "lines.jsonl"
         if not p.exists():
             return []
-        return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
+        rows = [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
+        return sorted(rows, key=lambda x: x["start"])
+
+    def reset_lines(self):
+        """Start the transcript over (it is about to be rebuilt from the raw audio)."""
+        (self.folder / "lines.jsonl").unlink(missing_ok=True)
+        started = dt.datetime.fromisoformat(self.meta()["started"])
+        (self.folder / "transcript.md").write_text(f"# Transcript\n\n_{started:%A %d %B %Y, %H:%M}_\n\n",
+                                                   encoding="utf-8")
+
+    def rewrite_transcript(self):
+        """transcript.md in time order (during the meeting it is appended as lines arrive)."""
+        lang = self.meta().get("lang", "en")
+        labels = LABELS.get(lang, LABELS["en"])
+        started = dt.datetime.fromisoformat(self.meta()["started"])
+        body = "".join(f"[{clock(x['start'])}] **{labels[x['speaker']]}:** {x['text']}\n\n" for x in self.lines())
+        (self.folder / "transcript.md").write_text(f"# Transcript\n\n_{started:%A %d %B %Y, %H:%M}_\n\n{body}",
+                                                   encoding="utf-8")
 
     def qa(self):
         p = self.folder / "qa.jsonl"

@@ -15,13 +15,12 @@ def is_echo(me_text, me_start, me_end, others, window=2.5, threshold=0.55):
     mine = _words(me_text)
     if not mine:
         return True
+    if len(mine) < 4:  # short replies ("yes, I agree", repeating a number back) are kept: too easy to confuse
+        return False
     for start, end, text in others:
         if start - window <= me_end and me_start <= end + window:
             theirs = _words(text)
             if theirs and difflib.SequenceMatcher(None, mine, theirs).ratio() >= threshold:
-                return True
-            # a short echo fragment inside a longer "others" sentence
-            if len(mine) <= len(theirs) and sum(w in set(theirs) for w in mine) / len(mine) >= 0.8:
                 return True
     return False
 
@@ -37,11 +36,11 @@ def envelope(audio):
     return np.log(np.sqrt(np.mean(frames ** 2, axis=1)) + 1e-4)
 
 
-def acoustic_echo(mine, theirs, max_lag_s=1.5, threshold=0.6):
+def acoustic_echo(mine, theirs, max_lag_s=1.5, threshold=0.7):
     """True if my microphone segment is mostly the other side's audio (same loudness pattern, slightly shifted).
     `theirs` covers my segment's time window widened by max_lag_s on both sides. Language-independent."""
     a, b = envelope(mine), envelope(theirs)
-    if len(a) < 10 or len(b) < len(a) or np.std(b) < 0.3:  # too short, or they were silent then
+    if len(a) < 25 or len(b) < len(a) or np.std(b) < 0.3:  # under 0.5 s, or they were silent then
         return False
     a = (a - a.mean()) / (a.std() + 1e-6)
     best = -1.0

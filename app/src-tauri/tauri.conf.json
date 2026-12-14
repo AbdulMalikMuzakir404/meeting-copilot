@@ -52,7 +52,8 @@
     "shortDescription": "Live meeting assistant",
     "macOS": {
       "minimumSystemVersion": "13.0",
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "entitlements": "Entitlements.plist"
     }
   },
   "mainBinaryName": "Meeting Copilot"

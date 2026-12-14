@@ -11,7 +11,7 @@ export function MeetingNotice({ lang, result, onDismiss }: { lang: Lang; result:
         <div className="notice-title">{t(lang, "meetingError")}</div>
         <div className="notice-hint">{t(lang, "meetingErrorHint")}</div>
       </div>
-      <button className="btn sm" onClick={() => openMeeting(result.path)}><FolderOpen size={13} /> {t(lang, "openFolder")}</button>
+      {result.path && <button className="btn sm" onClick={() => openMeeting(result.path!)}><FolderOpen size={13} /> {t(lang, "openFolder")}</button>}
       <button className="icon-btn" aria-label={t(lang, "actRetry")} onClick={onDismiss}><X size={14} /></button>
     </div>
   );
@@ -28,7 +28,7 @@ export function MeetingNotice({ lang, result, onDismiss }: { lang: Lang; result:
         )}
       </div>
       {result.summary && <button className="btn sm" onClick={() => openMeeting(result.summary!)}><FileText size={13} /> {t(lang, "openSummary")}</button>}
-      <button className="btn ghost sm" onClick={() => openMeeting(result.path)}><FolderOpen size={13} /> {t(lang, "openFolder")}</button>
+      {result.path && <button className="btn ghost sm" onClick={() => openMeeting(result.path!)}><FolderOpen size={13} /> {t(lang, "openFolder")}</button>}
       <button className="icon-btn" aria-label={t(lang, "actRetry")} onClick={onDismiss}><X size={14} /></button>
     </div>
   );

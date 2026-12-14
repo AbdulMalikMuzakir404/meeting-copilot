@@ -34,7 +34,7 @@ export type EngineEvent =
   | { event: "meetings"; meetings: MeetingInfo[] };
 export type MeetingStats = { my_share: number; my_minutes: number; others_minutes: number; words_per_minute: number | null;
   fillers: Record<string, number>; longest_turn_seconds: number };
-export type MeetingEvent = { state: "recording" | "finalizing" | "saved" | "error"; path: string; started?: string;
+export type MeetingEvent = { state: "idle" | "recording" | "finalizing" | "saved" | "error"; path?: string; started?: string;
   title?: string; summary?: string; stats?: MeetingStats | Record<string, never>; recovered?: boolean; message?: string };
 export type MeetingInfo = { title: string; started: string | null; duration: number | null; path: string;
   summary: string | null; status: string };

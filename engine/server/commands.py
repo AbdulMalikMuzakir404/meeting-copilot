@@ -135,6 +135,11 @@ def meeting_stop(engine, msg, emit):
     engine.meeting_stop()
 
 
+@command("meeting_status")
+def meeting_status(engine, msg, emit):
+    engine.meeting_status()
+
+
 @command("meetings_list")
 def meetings_list(engine, msg, emit):
     emit(ev.MEETINGS, meetings=engine.meetings())

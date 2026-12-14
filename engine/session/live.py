@@ -32,7 +32,10 @@ class LiveInput:
     def _audio(self, chunk):
         self.recorder.feed(chunk)
         if self.also_audio:
-            self.also_audio(chunk)
+            try:
+                self.also_audio(chunk)
+            except Exception:  # a recording problem must never stop hold-to-talk (it is reported by the meeting)
+                pass
 
     def stop(self):
         if self.capture:

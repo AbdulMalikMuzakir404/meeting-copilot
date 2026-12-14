@@ -7,7 +7,7 @@ from ..base import Usage
 
 # $ per 1M tokens: (input, output, cache read). 1-hour cache writes cost 2x input.
 PRICES = {
-    "claude-fable-5-2": (8.00, 40.00, 0.80),
+    "claude-fable-5-2": (8.00, 40.00, 0.20),
     "claude-opus-5-5": (4.00, 20.00, 0.20),
     "claude-sonnet-5-5": (2.00, 10.00, 0.10),
     "claude-haiku-5-5": (0.10, 0.50, 0.01),
@@ -59,17 +59,38 @@ class AnthropicProvider:
             params["tools"] = [{"type": "advisor_20260301", "name": "advisor", "model": self.advisor, "max_uses": 1}]
         stream_cm = (self.client.beta.messages.stream(betas=betas, **extra, **params) if betas
                      else self.client.messages.stream(**params))
-        with stream_cm as stream:
-            for text in stream.text_stream:
-                on_delta and on_delta(text)
-            msg = stream.get_final_message()
+        stream_live = on_delta if not advise else None  # with the advisor, only the text after the consult counts
+        msg, earlier = None, []
+        for _ in range(4):  # a server-side tool (the advisor) may pause the turn: continue it
+            with stream_cm as stream:
+                for text in stream.text_stream:
+                    stream_live and stream_live(text)
+                msg = stream.get_final_message()
+            if msg.stop_reason != "pause_turn":
+                break
+            earlier.append(msg.usage)
+            params["messages"] = params["messages"] + [
+                {"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in msg.content]}]
+            stream_cm = self.client.beta.messages.stream(betas=betas, **extra, **params)
+        if msg.stop_reason == "pause_turn":
+            raise RuntimeError("The AI did not finish (the advisor kept pausing); please try again.")
         if msg.stop_reason == "refusal":
             cat = getattr(getattr(msg, "stop_details", None), "category", None)
             raise RuntimeError(f"Claude declined this request ({cat or 'refusal'}).")
-        text = "".join(b.text for b in msg.content if b.type == "text").strip()
+        blocks = list(msg.content)
+        consulted = [i for i, b in enumerate(blocks) if b.type == "advisor_tool_result"]
+        if consulted:  # anything written before consulting the advisor is planning, not the answer
+            blocks = blocks[consulted[-1] + 1:]
+        text = "".join(b.text for b in blocks if b.type == "text").strip()
+        if advise and on_delta and text:
+            on_delta(text)
         u = msg.usage
-        usage = Usage(u.input_tokens, u.output_tokens, u.cache_read_input_tokens or 0,
-                      u.cache_creation_input_tokens or 0)
+        all_usage = earlier + [u]  # every continuation is billed
+        usage = Usage(sum(x.input_tokens for x in all_usage), sum(x.output_tokens for x in all_usage),
+                      sum(x.cache_read_input_tokens or 0 for x in all_usage),
+                      sum(x.cache_creation_input_tokens or 0 for x in all_usage))
+        if msg.stop_reason == "max_tokens":
+            usage.extra = {**(usage.extra or {}), "truncated": True}
         price = PRICES.get(self.model)
         if price:
             p_in, p_out, p_read = price

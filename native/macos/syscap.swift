@@ -33,7 +33,19 @@ var stream: SCStream?  // kept alive for the life of the process
 let micMode = CommandLine.arguments.contains("--mic")
 let micEngine = AVAudioEngine()
 
+var micObserver: NSObjectProtocol?
+
 func runMicrophone() {
+    // A new input device (e.g. headphones plugged in) stops the engine: set it up again for the new format.
+    if micObserver == nil {
+        micObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: micEngine,
+                                                             queue: .main) { _ in
+            micEngine.stop()
+            micEngine.inputNode.removeTap(onBus: 0)
+            FileHandle.standardError.write("syscap: microphone changed, restarting\n".data(using: .utf8)!)
+            runMicrophone()
+        }
+    }
     // Plain microphone capture. Speaker echo (the other participants heard through the mic) is removed later from
     // the transcript, where it shows up as the same words as the system-audio stream at the same time.
     let input = micEngine.inputNode

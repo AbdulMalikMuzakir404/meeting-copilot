@@ -1,5 +1,7 @@
 import json
+import os
 import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -43,7 +45,7 @@ def test_segmenter_splits_very_long_speech():
 def test_echo_is_recognised_but_real_speech_is_kept():
     others = [(10.0, 14.0, "We should ship the release on Friday after the review")]
     assert is_echo("we should ship the release on friday", 10.2, 13.5, others)
-    assert is_echo("release on Friday", 12.0, 13.0, others)  # a fragment
+    assert not is_echo("yes, Friday", 12.0, 13.0, others)  # short replies are kept (echo is caught on the sound)
     assert not is_echo("I think Monday is safer for the release", 10.5, 13.0, others)
     assert not is_echo("we should ship the release on friday", 40.0, 43.0, others)  # different time
 
@@ -183,7 +185,10 @@ def test_switches_turn_extras_off(tmp_path):
 def test_unfinished_meeting_is_finished_after_a_restart(tmp_path):
     eng = recorded_engine(tmp_path)
     store = MeetingStore.create(tmp_path / "meetings")
-    store.append_line("others", 1.0, "kapan rilis", 3.0)       # the app was quit mid-meeting
+    store.append_audio("others", np.concatenate([silence(0.5), tone(2, 0.2), silence(1)]))  # quit mid-meeting
+    for p in store.folder.iterdir():  # written a while ago (not still being recorded)
+        os.utime(p, (time.time() - 120, time.time() - 120))
+    eng.meeting.transcribe = eng.assistant.transcribe = fake_transcribe
     eng.recover_meetings()
     for _ in range(100):
         if any(f.get("state") == "saved" for e, f in eng.events if e == "meeting"):
@@ -192,6 +197,137 @@ def test_unfinished_meeting_is_finished_after_a_restart(tmp_path):
     saved = [f for e, f in eng.events if e == "meeting" and f.get("state") == "saved"]
     assert saved and saved[0]["recovered"] is True
     assert unfinished_meetings(tmp_path / "meetings") == []
+    # the transcript was rebuilt from the raw audio on disk
+    assert "kapan kita rilis versi baru" in (Path(saved[0]["path"]) / "transcript.md").read_text()
+
+
+def test_failed_retranscription_keeps_the_transcript_and_the_meeting_unfinished(tmp_path):
+    from engine.session.meeting import retranscribe
+    store = MeetingStore.create(tmp_path)
+    store.append_line("others", 1.0, "what was said live", 3.0)
+    store.append_audio("others", np.concatenate([silence(0.5), tone(2, 0.2), silence(1)]))
+
+    def offline(audio):
+        raise ConnectionError("no network")
+    with pytest.raises(RuntimeError):
+        retranscribe(store, offline)
+    assert [x["text"] for x in store.lines()] == ["what was said live"]
+
+
+def test_retranscription_filters_echo_late_in_a_long_meeting(tmp_path):
+    """The whole others' track is used for the echo check, not just the last 90 s."""
+    from engine.session.meeting import retranscribe
+    store = MeetingStore.create(tmp_path)
+    theirs = np.concatenate([silence(100), speechlike(3, 1), silence(3)])
+    leak = np.zeros_like(theirs)
+    leak[int(100.05 * SR):] = 0.3 * theirs[int(100 * SR):len(theirs) - int(0.05 * SR)]
+    store.append_audio("others", theirs)
+    store.append_audio("me", leak + np.random.default_rng(3).normal(0, 0.001, len(leak)).astype(np.float32))
+    retranscribe(store, lambda a: "their words")
+    assert [x["speaker"] for x in store.lines()] == ["others"]
+
+
+def test_a_complete_transcript_is_not_transcribed_again(tmp_path):
+    eng = recorded_engine(tmp_path)
+    store = MeetingStore.create(tmp_path / "meetings")
+    store.append_line("others", 1.0, "kapan rilis", 3.0)
+    store.append_audio("others", tone(2, 0.2))
+    store.write_meta(transcript_complete=True)         # the summary failed, not the recording
+    calls = []
+    eng.assistant.transcribe = lambda a: calls.append(1) or "x"
+    eng.finish_meeting(store, recovered=True)
+    assert calls == []
+
+
+def test_one_failing_line_is_not_retried_forever(tmp_path):
+    from engine.session.meeting import _Session
+    store = MeetingStore.create(tmp_path)
+    calls = []
+    s = _Session(store, lambda *a, **k: None, lambda a: calls.append(1) or "hari jumat saja", realtime=False)
+    store.append_line = lambda *a, **k: (_ for _ in ()).throw(OSError("disk full"))
+    feed(lambda c: s.feed("me", c, write=False), silence(0.5), tone(1.5, 0.5), silence(1))
+    s.stop()
+    assert len(calls) == 1
+
+
+def test_microphone_gives_up_after_repeated_stalls_and_never_restarts_after_stop(tmp_path):
+    from engine.session.meeting import _Session
+    events, started = [], []
+
+    class Mic:
+        def stop(self): pass
+    s = _Session(MeetingStore.create(tmp_path), lambda e, **f: events.append((e, f)), fake_transcribe)
+    s.start_mic(lambda a, e: started.append(1) or Mic())
+    for _ in range(5):
+        s.last_mic, s.mic_restarted = 0, 0             # stalled
+        s._watch_mic()
+    assert len(started) == 3 and any("keeps stopping" in f.get("message", "") for e, f in events)
+    s.abandon()
+    s.mic_restarts, s.last_mic, s.mic_restarted = 0, 0, 0
+    s.mic = Mic()
+    s._watch_mic()                                     # after stop: nothing is started
+    assert len(started) == 3
+
+
+def test_stop_returns_at_once_and_a_new_meeting_can_start(tmp_path):
+    eng = recorded_engine(tmp_path)
+    eng.live.capture = object()
+    eng.meeting.make_mic = lambda a, e: None
+    slow = threading.Event()
+    eng.meeting.transcribe = lambda a: (slow.wait(2), fake_transcribe(a))[1]
+    eng.meeting_start()
+    feed(eng.meeting.feed_others, silence(0.5), tone(2, 0.2), silence(1))
+    t = time.time()
+    eng.meeting_stop()
+    assert time.time() - t < 0.5, "Stop must not wait for transcription/summary"
+    eng.meeting_start()                                   # next meeting while the first is being finished
+    slow.set()
+    for _ in range(100):
+        if any(f.get("state") == "saved" for e, f in eng.events if e == "meeting"):
+            break
+        time.sleep(0.05)
+    assert any(f.get("state") == "saved" for e, f in eng.events if e == "meeting") and eng.meeting.active
+    eng.meeting.abandon()
+
+
+def test_switches_are_those_of_the_meeting_not_of_finish_time(tmp_path):
+    eng = recorded_engine(tmp_path)                      # audio on when recording starts...
+    eng.live.capture = object()
+    eng.meeting.make_mic = lambda a, e: None
+    eng.meeting.transcribe = fake_transcribe
+    eng.meeting_start()
+    feed(eng.meeting.feed_others, silence(0.5), tone(2, 0.2), silence(1))
+    store = eng.meeting.stop()
+    eng.settings.save_audio = False                      # ...switched off before it is finished
+    assert (eng.finish_meeting(store) / "audio.m4a").exists()
+
+
+def test_quit_mid_meeting_returns_at_once():
+    eng = Engine(lambda e, **f: None)
+    eng.live.capture = type("Capture", (), {"stop": lambda self: None})()
+    eng.meeting.make_mic = lambda a, e: None
+    import tempfile
+    eng.settings.meetings_folder = tempfile.mkdtemp()
+    eng.meeting_start()
+    t = time.time()
+    eng.stop()
+    assert time.time() - t < 0.5 and not eng.meeting.active
+
+
+def test_status_lets_the_ui_resync():
+    events = []
+    eng = Engine(lambda e, **f: events.append((e, f)))
+    eng.meeting_status()
+    eng.meeting_stop()                                    # Stop with nothing recording (after an engine restart)
+    eng._finishing = 1
+    eng.meeting_status()                                  # a window reload while a meeting is being summarized
+    assert [f["state"] for e, f in events if e == "meeting"] == ["idle", "idle", "finalizing"]
+
+
+def test_title_is_found_even_after_a_stray_line():
+    from engine.engine import split_title
+    assert split_title("Sure.\n**TITLE: Rilis Jumat**\nBody") == ("Rilis Jumat", "Body")
+    assert split_title("no title here") == ("Meeting", "no title here")
 
 
 def test_meeting_needs_captured_audio():
@@ -218,3 +354,15 @@ def test_acoustic_echo_is_language_independent():
     mine = speechlike(4, 2)
     assert not acoustic_echo(mine, theirs)                       # me talking over them
     assert not acoustic_echo(mine, silence(7))                   # me talking while they are silent
+
+
+def test_stream_clocks_follow_the_wall_clock(tmp_path):
+    """The microphone starts later than system capture (and capture can restart): gaps become silence, so both
+    streams' timestamps line up."""
+    from engine.session.meeting import _Session
+    s = _Session(MeetingStore.create(tmp_path), lambda *a, **k: None, fake_transcribe)
+    s.feed("others", np.zeros(1600, np.float32))
+    time.sleep(1.2)
+    s.feed("me", np.zeros(1600, np.float32))          # the microphone's first audio, 1.2 s late
+    assert 1.0 * SR <= s.samples["me"] <= 1.4 * SR and s.samples["others"] == 1600
+    s.abandon()

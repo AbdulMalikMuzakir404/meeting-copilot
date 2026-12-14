@@ -1,5 +1,5 @@
 // Meeting recording: Start/Stop, the live transcript, and the result once it is saved.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { onEngineEvent, send, type MeetingEvent, type MeetingInfo } from "../services/engine";
 
 export type Line = { speaker: "me" | "others"; start: number; text: string };
@@ -12,19 +12,31 @@ export function useMeeting() {
   const [result, setResult] = useState<MeetingEvent | null>(null);  // saved or error
   const [meetings, setMeetings] = useState<MeetingInfo[]>([]);
   const [now, setNow] = useState(Date.now());
+  const recordingPath = useRef<string | null>(null);
 
   useEffect(() => {
     const unlisten = onEngineEvent((e) => {
-      if (e.event === "transcript") setLines((l) => [...l, { speaker: e.speaker, start: e.start, text: e.text }].slice(-300));
+      if (e.event === "transcript")  // "me" lines arrive a few seconds late (echo check): keep time order
+        setLines((l) => [...l, { speaker: e.speaker, start: e.start, text: e.text }].sort((a, b) => a.start - b.start).slice(-300));
+      if (e.event === "engine_restarted") send("meeting_status").catch(() => {});  // a restarted engine records nothing
       if (e.event === "meetings") setMeetings(e.meetings);
       if (e.event !== "meeting") return;
-      if (e.state === "recording") { setState("recording"); setStartedAt(Date.now()); setLines([]); setResult(null); }
-      if (e.state === "finalizing") setState("finalizing");
+      if (e.state === "idle") { setState("idle"); return; }
+      if (e.state === "recording") {
+        setState("recording");
+        setStartedAt(e.started ? Date.parse(e.started) : Date.now());  // also right after a window reload
+        if (e.path !== recordingPath.current) setLines([]);  // same path = a resync of the running recording
+        recordingPath.current = e.path ?? null;
+        setResult(null);
+      }
+      if (e.state === "finalizing") setState((s) => (s === "recording" && !e.path ? s : "finalizing"));
       if (e.state === "saved" || e.state === "error") {
-        if (!e.recovered || e.state === "error") setState("idle");
+        // a recovered or earlier meeting finishing never ends the recording that is running now
+        if (!e.recovered) setState((s) => (s === "recording" ? s : "idle"));
         setResult(e);
       }
     });
+    send("meeting_status").catch(() => {});  // e.g. the window was reloaded during a recording
     return () => { unlisten.then((f) => f()); };
   }, []);
 

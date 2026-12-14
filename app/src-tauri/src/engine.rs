@@ -91,6 +91,9 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
 /// Test hook: MEETING_COPILOT_E2E_INPUT=<file> forwards each line appended to that file to the engine, so the
 /// full-app smoke test can press Record/Stop. Unset in normal use.
 fn start_e2e_input(app: &AppHandle) {
+    if !cfg!(debug_assertions) {
+        return; // test hook: never in release builds
+    }
     static STARTED: std::sync::Once = std::sync::Once::new();
     let Ok(path) = std::env::var("MEETING_COPILOT_E2E_INPUT") else { return };
     let handle = app.clone();

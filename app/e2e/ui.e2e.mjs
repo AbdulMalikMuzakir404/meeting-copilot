@@ -655,6 +655,55 @@ await test("a microphone problem is explained", async () => {
   await page.locator(".notice .icon-btn").click();
 });
 
+await test("after an engine restart mid-meeting the UI is not stuck recording", async () => {
+  await emit({ event: "meeting", state: "recording", path: "/m/c", started: new Date().toISOString() });
+  await page.locator(".record-btn.on").waitFor();
+  await reset();
+  await emit({ event: "engine_restarted" });
+  await page.waitForTimeout(150);
+  expect((await sent("meeting_status")).length === 1, "asks the engine");
+  await emit({ event: "meeting", state: "idle" });
+  await page.locator(".record-btn", { hasText: "Record" }).waitFor();
+});
+await test("a recovered meeting's error does not end the current recording", async () => {
+  await emit({ event: "meeting", state: "recording", path: "/m/d", started: new Date().toISOString() });
+  await page.locator(".record-btn.on").waitFor();
+  await emit({ event: "meeting", state: "error", path: "/m/old", recovered: true, message: "offline" });
+  await page.locator(".notice", { hasText: "could not be summarized" }).waitFor();
+  expect(await page.locator(".record-btn.on").count() === 1, "still recording");
+  await page.locator(".notice .icon-btn").click();
+  await emit({ event: "meeting", state: "idle" });
+});
+await test("live transcript stays in time order when my line arrives late", async () => {
+  await page.evaluate(() => { window.__lt = true; });
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator(".nav", { hasText: "Meetings" }).click();
+  await page.getByRole("switch", { name: "Live transcript" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
+  await emit({ event: "meeting", state: "recording", path: "/m/e", started: new Date().toISOString() });
+  await emit({ event: "transcript", speaker: "others", start: 10, text: "second" });
+  await emit({ event: "transcript", speaker: "me", start: 4, text: "first" });
+  await page.locator(".tline", { hasText: "second" }).waitFor();
+  const order = await page.locator(".tline").allTextContents();
+  expect(order[0].includes("first") && order[1].includes("second"), order.join(" | "));
+  await emit({ event: "meeting", state: "idle" });
+});
+
+await test("an earlier meeting finishing does not end the current recording; finalizing resyncs", async () => {
+  await emit({ event: "meeting", state: "recording", path: "/m/f", started: new Date().toISOString() });
+  await page.locator(".record-btn.on").waitFor();
+  await emit({ event: "meeting", state: "saved", path: "/m/older", title: "Older", summary: "/m/older/summary.md", stats: {} });
+  await page.locator(".notice.saved", { hasText: "Older" }).waitFor();
+  expect(await page.locator(".record-btn.on").count() === 1, "still recording");
+  await page.locator(".notice.saved .icon-btn").click();
+  await emit({ event: "meeting", state: "idle" });
+  await emit({ event: "meeting", state: "finalizing" });       // status after a window reload
+  await page.locator(".record-btn", { hasText: "Saving" }).waitFor();
+  await emit({ event: "meeting", state: "idle" });              // e.g. the engine restarted meanwhile
+  await page.locator(".record-btn", { hasText: "Record" }).waitFor();
+});
+
 await test("no console errors", async () => {
   expect(consoleErrors.length === 0, consoleErrors.join(" | "));
 });

@@ -69,11 +69,16 @@ pub fn open_meeting(app: AppHandle, path: String) -> Result<(), String> {
 fn is_meeting_path(p: &Path) -> bool {
     const FILES: [&str; 4] = ["summary.md", "transcript.md", "follow-up.md", "audio.m4a"];
     let Ok(p) = p.canonicalize() else { return false };
+    // a meeting folder: has a meta.json written by the engine (with "started"), and is not an app bundle
+    let is_meeting_dir = |d: &Path| {
+        d.extension().is_none_or(|e| e != "app")
+            && std::fs::read_to_string(d.join("meta.json")).is_ok_and(|m| m.contains("\"started\""))
+    };
     if p.is_dir() {
-        return p.join("meta.json").is_file();
+        return is_meeting_dir(&p);
     }
     let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    FILES.contains(&name) && p.parent().is_some_and(|d| d.join("meta.json").is_file())
+    FILES.contains(&name) && p.parent().is_some_and(is_meeting_dir)
 }
 
 #[cfg(test)]
@@ -86,7 +91,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("summary.md"), "x").unwrap();
         assert!(!is_meeting_path(&dir), "no meta.json yet");
-        std::fs::write(dir.join("meta.json"), "{}").unwrap();
+        std::fs::write(dir.join("meta.json"), r#"{"started": "2026-12-15T10:00:00"}"#).unwrap();
         std::fs::write(dir.join("notes.sh"), "x").unwrap();
         assert!(is_meeting_path(&dir) && is_meeting_path(&dir.join("summary.md")));
         assert!(!is_meeting_path(&dir.join("notes.sh")) && !is_meeting_path(Path::new("/etc/passwd")));

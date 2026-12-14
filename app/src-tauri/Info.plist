@@ -4,5 +4,7 @@
 <dict>
   <key>NSScreenCaptureUsageDescription</key>
   <string>Meeting Copilot listens to the meeting audio while you hold the ask key, and captures the screen when you ask about something visible.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Meeting Copilot records your own voice when you record a meeting, so the transcript and summary include what you said.</string>
 </dict>
 </plist>

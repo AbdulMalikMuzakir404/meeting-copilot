@@ -19,12 +19,23 @@ from .capture import make_microphone
 from .meeting import list_meetings, speaking_stats, unfinished_meetings
 from .meeting.coach import stats_markdown
 from .session import Assistant, LiveInput, MeetingRecorder
+from .session.meeting import retranscribe
 from .skills import load_skills
 from .speech import STT, read_wav
 
 
 # Above this the study request cannot fit in the AI's context window (it is also sent with every question).
 MAX_KNOWLEDGE_TOKENS = 600_000
+
+
+def split_title(raw):
+    """The summary starts with `TITLE: ...` (possibly after a stray line). -> (title, body)."""
+    lines = raw.strip().splitlines()
+    for i, line in enumerate(lines[:5]):
+        clean = line.strip().strip("*#_ ")
+        if clean.upper().startswith("TITLE:"):
+            return clean[6:].strip(" *#_") or "Meeting", "\n".join(lines[i + 1:]).strip()
+    return "Meeting", raw.strip()
 
 
 class UnavailableProvider:
@@ -58,6 +69,8 @@ class Engine:
         self.live.also_audio = self.meeting.feed_others
         self.assistant.on_answered = self._answered_during_meeting
         self.recovered = False
+        self._system_lock = threading.Lock()  # the system prompt is rebuilt from the worker and the summary thread
+        self._finishing, self._finishing_lock = 0, threading.Lock()  # meetings being summarized right now
 
     def _submit_spoken(self, audio, image):
         ticket = self.assistant.conversation.ticket()
@@ -116,15 +129,19 @@ class Engine:
 
     def _build_system(self):
         s = self.settings
-        if self.study is not None:
-            self.assistant.system = prompts.system_prompt(self.study.notes, self.study.material, s.answer_language,
-                                                          s.context_mode, s.effort, self.answer_skills())
-        elif self.assistant.system is not None:  # general mode (no knowledge): keep it in the current language
-            self.assistant.system = prompts.general_prompt(s.answer_language, s.effort, self.answer_skills())
-        if self.assistant.system is not None and s.meeting_memory:
-            past = prompts.past_meetings_block(self.past_meetings())
-            if past:
-                self.assistant.system += "\n\n" + past
+        with self._system_lock:
+            if self.study is not None:
+                system = prompts.system_prompt(self.study.notes, self.study.material, s.answer_language,
+                                               s.context_mode, s.effort, self.answer_skills())
+            elif self.assistant.system is not None:  # general mode (no knowledge): keep it in the current language
+                system = prompts.general_prompt(s.answer_language, s.effort, self.answer_skills())
+            else:
+                return
+            if s.meeting_memory:
+                past = prompts.past_meetings_block(self.past_meetings())
+                if past:
+                    system += "\n\n" + past
+            self.assistant.system = system  # one assignment: answers never see a half-built prompt
 
     def learn(self, relearn=False):
         """Study the knowledge once (cached by content), then build the system prompt from the notes."""
@@ -204,32 +221,58 @@ class Engine:
         return out
 
     def meeting_start(self, folder=None):
+        if folder and "1" not in (os.environ.get("MEETING_COPILOT_TEST"), os.environ.get("MEETING_COPILOT_TEST_FOLDER")):
+            folder = None  # the folder comes from Settings; a custom one is for tests only
         if self.live.capture is None and os.environ.get("MEETING_COPILOT_TEST") != "1":
             raise RuntimeError("Meeting audio is not being captured yet: wait until Ready (and allow Screen & System "
                                "Audio Recording).")
         s = self.settings
         lang = "id" if s.answer_language == "id" or (s.answer_language in ("", "same") and s.meeting_language == "id") \
             else "en"
-        return self.meeting.start(folder or s.meetings_folder, lang, s.save_audio, s.live_transcript)
+        return self.meeting.start(folder or s.meetings_folder, lang, s.save_audio, s.live_transcript,
+                                  {"follow_up": s.follow_up, "speaking_coach": s.speaking_coach})
 
     def meeting_stop(self):
-        """Stop recording now; summarizing runs on its own thread (it can take a minute)."""
-        store = self.meeting.stop()
-        if store is None:
+        """Stop recording now. Finishing the transcript and summarizing run on their own thread (a minute or so),
+        so the app stays responsive and a new meeting can start meanwhile."""
+        session = self.meeting.detach()
+        if session is None:
+            self.emit(ev.MEETING, state="idle")  # nothing was recording (e.g. after an engine restart)
             return None
-        self.emit(ev.MEETING, state="finalizing", path=str(store.folder))
-        threading.Thread(target=self._finish_safely, args=(store,), daemon=True).start()
-        return store
+        self.emit(ev.MEETING, state="finalizing", path=str(session.store.folder))
+
+        def finish():
+            with self._finishing_lock:
+                self._finishing += 1
+            try:
+                session.stop()
+                session.store.write_meta(transcript_complete=True)  # a later failure won't re-transcribe
+                self._finish_safely(session.store)
+            finally:
+                with self._finishing_lock:
+                    self._finishing -= 1
+        threading.Thread(target=finish, daemon=True).start()
+        return session.store
+
+    def meeting_status(self):
+        self.emit(ev.MEETING, **self.meeting.status(self._finishing))
 
     def _finish_safely(self, store, recovered=False):
         try:
             self.finish_meeting(store, recovered)
         except Exception as e:
             logs.log.exception("finishing meeting failed")
-            self.emit(ev.MEETING, state="error", path=str(store.folder), message=str(e), code=classify(e))
+            self.emit(ev.MEETING, state="error", path=str(store.folder), message=str(e), code=classify(e),
+                      recovered=recovered)
 
     def finish_meeting(self, store, recovered=False):
         s = self.settings
+        meta = store.meta()
+        on = lambda key: meta.get(key, getattr(s, key))  # the switches as they were when recording started
+        if recovered and not meta.get("transcript_complete"):  # cut off mid-meeting: rebuild from the raw audio
+            retranscribe(store, self.assistant.transcribe)
+            store.write_meta(transcript_complete=True)
+        store.rewrite_transcript()
         lines = store.lines()
         transcript = store.transcript_text()
         advise = s.advisor in ("study", "all")
@@ -242,28 +285,27 @@ class Engine:
                     max_tokens=6000)[0] for p in parts)
             raw, usage = self.assistant.provider.ask(
                 prompts.summary_prompt(self.meeting_skill("meeting-summary"), s.answer_language), text,
-                max_tokens=8000, advise=advise)
+                max_tokens=16000, advise=advise)
             self.assistant.usage.add(usage)
-            first, _, body = raw.strip().partition("\n")
-            title = first.removeprefix("TITLE:").strip(" *#") if first.upper().startswith("TITLE:") else "Meeting"
-            body = body.strip() if first.upper().startswith("TITLE:") else raw.strip()
+            title, body = split_title(raw)
+            if (usage.extra or {}).get("truncated"):
+                body += "\n\n_(This summary was cut off because the meeting was very long; see the transcript.)_"
         else:
             title, body = "Meeting (no speech)", "_No speech was recorded._"
         stats = speaking_stats([(x["speaker"], x["start"], x.get("end", x["start"]), x["text"]) for x in lines]) \
-            if s.speaking_coach else {}
-        meta = store.meta()
+            if on("speaking_coach") else {}
         lang = meta.get("lang", "en")
         summary_md = (f"---\ntitle: \"{title}\"\ndate: {meta['started'][:10]}\nstarted: {meta['started']}\n"
                       f"tags: [meeting]\n---\n\n# {title}\n\n{body}\n")
         if stats:
             summary_md += "\n" + stats_markdown(stats, lang)
-        summary_md += "\n---\n[Transcript](transcript.md)" + (" · [Audio](audio.m4a)" if s.save_audio else "") + "\n"
+        summary_md += "\n---\n[Transcript](transcript.md)" + (" · [Audio](audio.m4a)" if on("save_audio") else "") + "\n"
         follow_up = None
-        if s.follow_up and lines:
+        if on("follow_up") and lines:
             follow_up, _ = self.assistant.provider.ask(
                 prompts.follow_up_prompt(self.meeting_skill("follow-up"), s.answer_language), summary_md,
                 max_tokens=3000)
-        if s.save_audio:
+        if on("save_audio"):
             from imageio_ffmpeg import get_ffmpeg_exe
             store.encode_audio(get_ffmpeg_exe())
         else:
@@ -280,7 +322,7 @@ class Engine:
         if self.recovered:
             return
         self.recovered = True
-        for store in unfinished_meetings(self.settings.meetings_folder):
+        for store in unfinished_meetings(self.settings.meetings_folder):  # one app instance only (Rust)
             threading.Thread(target=self._finish_safely, args=(store, True), daemon=True).start()
 
     def meetings(self):
@@ -343,7 +385,7 @@ class Engine:
         self.assistant.conversation.cancel()
 
     def stop(self):
-        # the meeting stays marked "recording" on disk and is finished on the next launch
-        if self.meeting.active:
-            self.meeting.stop()
+        # quitting mid-meeting: stop at once; the folder stays "recording" and the next launch transcribes the
+        # raw audio again and summarizes it (Rust gives the engine well under a second to exit)
+        self.meeting.abandon()
         self.live.stop()

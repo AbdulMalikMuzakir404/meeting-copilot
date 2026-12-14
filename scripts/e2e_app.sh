@@ -20,7 +20,7 @@ swiftc -O "$ROOT/native/macos/testing/presskey.swift" -o "$ROOT/native/macos/bin
 "$ROOT/scripts/build_native.sh" >/dev/null || fail "build syscap"
 cleanup
 echo "  … starting app (log: $LOG)"
-(cd "$ROOT/app" && MEETING_COPILOT_E2E_LOG="$LOG" MEETING_COPILOT_E2E_INPUT="$INPUT" bun run tauri dev >"$LOG.tauri" 2>&1 &)
+(cd "$ROOT/app" && MEETING_COPILOT_E2E_LOG="$LOG" MEETING_COPILOT_E2E_INPUT="$INPUT" MEETING_COPILOT_TEST_FOLDER=1 bun run tauri dev >"$LOG.tauri" 2>&1 &)
 wait_for '"state": "ready"' 300 || fail "app/engine did not reach Ready"
 echo "  ✓ app started, engine studied/loaded knowledge and is Ready"
 pgrep -f "native/macos/bin/syscap" >/dev/null || fail "audio capture helper not running"
