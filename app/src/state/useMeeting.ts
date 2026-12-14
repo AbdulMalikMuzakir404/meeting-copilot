@@ -32,7 +32,7 @@ export function useMeeting() {
       }
       if (e.state === "finalizing") {
         if (e.path) finishing.current += 1;
-        else finishing.current = Math.max(finishing.current, 1);  // status after a reload: at least one
+        else finishing.current = e.count ?? Math.max(finishing.current, 1);  // status after a reload: the engine's count
         setState((s) => (s === "recording" && !e.path ? s : "finalizing"));
       }
       if (e.state === "saved" || e.state === "error") {

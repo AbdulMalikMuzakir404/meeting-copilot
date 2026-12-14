@@ -440,3 +440,38 @@ def test_known_gaps_are_padded_at_once(tmp_path):
     s.feed("me", np.zeros(1600, np.float32))
     assert s.samples["me"] >= 0.9 * SR
     s.abandon()
+
+
+
+def test_flaky_network_still_ends_in_a_finished_meeting(tmp_path):
+    """One timeout among real errors counts as a real failure; pure offline launches give up after five."""
+    from engine.session.meeting import retranscribe
+    store = MeetingStore.create(tmp_path)
+    store.append_line("others", 1.0, "live line", 3.0)
+    store.append_audio("others", np.concatenate([silence(0.5), tone(2, 0.2), silence(1),
+                                                 silence(0.5), tone(2, 0.3), silence(1)]))
+    errors = iter([TimeoutError("timed out"), ValueError("bad audio")] * 10)
+    mixed = lambda a: (_ for _ in ()).throw(next(errors))
+    with pytest.raises(RuntimeError):
+        retranscribe(store, mixed)
+    assert retranscribe(store, mixed) is False and store.meta()["retranscribe_gave_up"]
+    store2 = MeetingStore.create(tmp_path)
+    store2.append_audio("others", np.concatenate([silence(0.5), tone(2, 0.2), silence(1)]))
+    offline = lambda a: (_ for _ in ()).throw(ConnectionError("Connection error."))
+    for _ in range(4):
+        with pytest.raises(RuntimeError):
+            retranscribe(store2, offline)
+    assert retranscribe(store2, offline) is False             # fifth offline launch: use what was saved live
+
+
+def test_a_late_chunk_from_before_a_gap_does_not_clear_it(tmp_path):
+    from engine.session.meeting import _Session
+    s = _Session(MeetingStore.create(tmp_path), lambda *a, **k: None, fake_transcribe)
+    s.feed("others", np.zeros(1600, np.float32))
+    s.mark_gap("others")
+    s.feed("others", np.zeros(1600, np.float32))             # the old helper's last chunk: no padding needed
+    assert s.gap["others"] is True
+    time.sleep(0.6)
+    s.feed("others", np.zeros(1600, np.float32))             # the new capture after the gap: padded
+    assert s.samples["others"] >= 0.5 * SR and s.gap["others"] is False
+    s.abandon()

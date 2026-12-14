@@ -77,9 +77,11 @@ class _Session:
             return 0
         expected = int((time.monotonic() - self.t0) * SR) - n
         behind = expected - self.samples[who]
-        known_gap, self.gap[who] = self.gap[who], False
-        threshold = SR // 4 if self.samples[who] == 0 or known_gap else 2 * SR
-        return min(behind, 600 * SR) if behind > threshold else 0
+        threshold = SR // 4 if self.samples[who] == 0 or self.gap[who] else 2 * SR
+        if behind <= threshold:
+            return 0
+        self.gap[who] = False  # cleared only once it caused padding (a late chunk from before the gap must not)
+        return min(behind, 600 * SR)
 
     def _ahead(self, who, chunk):
         """True if this stream runs ahead of the wall clock and the chunk is silence: skip it to realign
@@ -244,7 +246,7 @@ class _Session:
             return (self.transcribe(utterance.audio) or "").strip()
         except Exception as e:  # one bad chunk must not end the recording
             self.stt_failures += 1
-            self.stt_errors.append(e)
+            self.stt_errors.append(classify(e))  # the kind only: the exception would keep its audio alive
             self.emit(ev.WARNING, message=f"Could not transcribe part of the meeting ({type(e).__name__}).")
             return ""
 
@@ -321,7 +323,7 @@ class MeetingRecorder:
         s = self.session
         if s:
             return {"state": "recording", "path": str(s.store.folder), "started": s.store.meta()["started"]}
-        return {"state": "finalizing"} if finishing else {"state": "idle"}
+        return {"state": "finalizing", "count": finishing} if finishing else {"state": "idle"}
 
 
 def retranscribe(store, transcribe, emit=lambda *a, **k: None):
@@ -346,10 +348,13 @@ def retranscribe(store, transcribe, emit=lambda *a, **k: None):
                 session.feed(who, np.asarray(chunk, np.float32), write=False)
     session.stop()
     if session.stt_failures:
-        offline = any(classify(e) in ("network", "timeout", "rate_limit") for e in session.stt_errors)
-        attempts = store.meta().get("recover_attempts", 0) + (0 if offline else 1)
-        store.write_meta(recover_attempts=attempts)
-        if offline or attempts < 2:  # try again on the next launch (being offline never counts as a failure)
+        meta = store.meta()
+        offline = all(kind in ("network", "timeout", "rate_limit") for kind in session.stt_errors)
+        attempts = meta.get("recover_attempts", 0) + (0 if offline else 1)
+        offline_tries = meta.get("offline_tries", 0) + (1 if offline else 0)
+        store.write_meta(recover_attempts=attempts, offline_tries=offline_tries)
+        # try again on the next launch: being offline counts only after many launches, real failures after two
+        if attempts < 2 and offline_tries < 5:
             raise RuntimeError(f"Speech-to-text failed on {session.stt_failures} parts of the recording; "
                                "the meeting will be finished next time the app starts.")
         store.write_meta(retranscribe_gave_up=True)
