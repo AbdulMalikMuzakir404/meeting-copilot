@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import { t, type Key } from "../../shared/i18n";
 import type { AppSettings } from "../../shared/config";
+import type { ErrorAction } from "../../shared/errors";
 import type { EngineSession } from "../../state/useEngineSession";
 import type { usePermissions } from "../../state/usePermissions";
+import { NoticeCard } from "../overlay/NoticeCard";
 import { ConnectAiStep } from "./steps/ConnectAiStep";
 import { KnowledgeStep } from "./steps/KnowledgeStep";
 import { PermissionsStep } from "./steps/PermissionsStep";
@@ -21,21 +23,37 @@ const STEP_KEY = "onboarding-step";  // survives the restart that screen-recordi
 
 type Props = {
   initial: AppSettings; session: EngineSession; permissions: ReturnType<typeof usePermissions>; only?: StepId;
+  dropped: string[]; onDroppedUsed: () => void; onCopyDiagnostics: () => Promise<void>;
   onSave: (s: AppSettings, relearn?: boolean) => Promise<void>; onDone: (s: AppSettings) => void;
 };
 
-export default function Onboarding({ initial, session, permissions, only, onSave, onDone }: Props) {
+export default function Onboarding({ initial, session, permissions, only, dropped, onDroppedUsed, onCopyDiagnostics,
+                                     onSave, onDone }: Props) {
   const [s, setS] = useState(initial);
   const steps: StepId[] = only ? [only]
     : ["welcome", "ai", ...(permissions.perms?.needed === false ? [] : ["permissions" as const]), "knowledge", "try"];
   const [i, setI] = useState(() => {
-    if (only) return 0;
+    if (only || initial.onboarded) return 0;  // resume only an unfinished first run (e.g. after the permission restart)
     try { return Math.max(0, steps.indexOf(localStorage.getItem(STEP_KEY) as StepId)); } catch { return 0; }
   });
   const step = steps[Math.min(i, steps.length - 1)];
   const lang = s.ui_language;
   const set = <K extends keyof AppSettings>(k: K, v: AppSettings[K]) => setS((x) => ({ ...x, [k]: v }));
   const sectionProps = { lang, s, set, update: setS };
+
+  useEffect(() => {  // files dropped on the Knowledge step become knowledge; elsewhere they are ignored
+    if (!dropped.length) return;
+    if (step === "knowledge") setS((x) => ({ ...x, knowledge: [...new Set([...x.knowledge, ...dropped])] }));
+    onDroppedUsed();
+  }, [dropped, onDroppedUsed, step]);
+
+  /** A notice's fix button jumps to the step that fixes it. */
+  const onAction = (a: ErrorAction) => {
+    const target: StepId | null = a === "ai-settings" ? "ai" : a === "knowledge" ? "knowledge" : a === "permissions" ? "permissions" : null;
+    if (a === "diagnostics") onCopyDiagnostics().catch(() => {});
+    else if (target && steps.includes(target)) setI(steps.indexOf(target));
+    session.dismissNotice();
+  };
 
   useEffect(() => {
     if (only) return;
@@ -71,6 +89,9 @@ export default function Onboarding({ initial, session, permissions, only, onSave
         {step === "permissions" && <PermissionsStep lang={lang} permissions={permissions} />}
         {step === "knowledge" && <KnowledgeStep {...sectionProps} session={session} onSave={onSave} />}
         {step === "try" && <TryStep lang={lang} s={s} session={session} />}
+        {(step === "knowledge" || step === "try") && session.notice?.code && (
+          <NoticeCard lang={lang} notice={session.notice} onAction={onAction} onDismiss={session.dismissNotice} />
+        )}
       </main>
       <footer className="ob-foot">
         {i > 0 ? <button className="btn ghost" onClick={() => setI(i - 1)}>{t(lang, "obBack")}</button> : <span />}

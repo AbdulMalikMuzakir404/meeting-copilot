@@ -1,16 +1,32 @@
 """Engine log file for bug reports: what happened and when — never question/answer text, knowledge or keys."""
 import logging
 import logging.handlers
+import re
 from pathlib import Path
 
 log = logging.getLogger("meeting_copilot")
+
+# Error texts can quote file paths (with the user name) or, rarely, a key: hide both before anything is written.
+SCRUB = [(re.compile(r"(/Users|/home|[A-Za-z]:\\Users)[/\\][^/\\\s'\"]+"), "~"),
+         (re.compile(r"\b(sk-[A-Za-z0-9]{0,8})[A-Za-z0-9_\-]{8,}"), r"\1…")]
+
+
+def scrub(text):
+    for pattern, repl in SCRUB:
+        text = pattern.sub(repl, text)
+    return text
+
+
+class ScrubbingFormatter(logging.Formatter):
+    def format(self, record):
+        return scrub(super().format(record))
 
 
 def setup(log_dir):
     path = Path(log_dir) / "engine.log"
     path.parent.mkdir(parents=True, exist_ok=True)
     handler = logging.handlers.RotatingFileHandler(path, maxBytes=1_000_000, backupCount=3, encoding="utf-8")
-    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    handler.setFormatter(ScrubbingFormatter("%(asctime)s %(levelname)s %(message)s"))
     log.handlers[:] = [handler]
     log.setLevel(logging.INFO)
     log.propagate = False

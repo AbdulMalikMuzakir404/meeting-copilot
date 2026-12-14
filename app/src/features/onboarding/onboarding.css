@@ -24,5 +24,7 @@
 .ob-answer { background: var(--card); border: 1px solid var(--line-soft); border-radius: var(--r); padding: 12px 14px; max-height: 200px; }
 .ob-foot { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 12px 28px 16px;
   border-top: 1px solid var(--line-soft); }
+.ob-status { font-size: 12.5px; }
+.ob-body .badge { align-self: flex-start; }
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

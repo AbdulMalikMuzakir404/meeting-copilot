@@ -15,6 +15,7 @@ export function KnowledgeStep({ session, onSave, ...props }: Props) {
       <KnowledgeSection {...props} tokens={session.knowledgeTokens} saving={saving || session.status.state === "learning"}
                         onStudyAgain={study} />
       {session.status.state === "learning" && <div className="muted">{t(props.lang, "obStudying")}</div>}
+      {session.status.state === "ready" && session.knowledgeTokens ? <div className="badge ok">{t(props.lang, "obStudied")}</div> : null}
     </>
   );
 }

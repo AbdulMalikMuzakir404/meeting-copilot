@@ -286,6 +286,7 @@ await test("Copy diagnostics: version, platform, logs — no document paths", as
   const clip = await page.evaluate(() => window.__clip);
   expect(clip.includes("Meeting Copilot 0.1.0 · macos aarch64") && clip.includes("engine start") && clip.includes("engine started"), clip);
   expect(clip.includes("Knowledge: 1 item") && !clip.includes("/tmp/kn"), "counts knowledge, no paths");
+  expect(!clip.includes("jane") && !clip.includes("ABCDEFGHIJKL"), "user names in paths and keys are hidden");
   await shot("settings-general-support");
   await page.getByRole("button", { name: "Open logs folder" }).click();
   expect((await calls("open_logs_folder")).length === 1, "open logs");
@@ -337,13 +338,27 @@ await test("knowledge step: Add files lists them; Next starts studying", async (
   await fresh.locator("h1", { hasText: "Add your knowledge" }).waitFor();
   await fresh.getByRole("button", { name: "Add files" }).click();
   await fresh.locator(".file-name", { hasText: "slide.png" }).waitFor();
+  await fresh.evaluate(() => window.__handlers["tauri://drag-drop"]({ event: "tauri://drag-drop", id: 2,
+    payload: { paths: ["/tmp/b/notes.md"], position: { x: 1, y: 1 } } }));
+  await fresh.locator(".file-name", { hasText: "notes.md" }).waitFor();
   await fresh.screenshot({ path: path.join(SHOTS, "onboarding-4-knowledge.png") });
   await fresh.getByRole("button", { name: "Next" }).click();
   await fresh.waitForTimeout(150);
   const conf = (await sentF("configure")).at(-1);
-  expect(conf.settings.knowledge.length === 2 && (await sentF("learn")).length >= 1, "configured with knowledge + learn");
+  expect(conf.settings.knowledge.length === 3 && (await sentF("learn")).length >= 1, "configured with knowledge + learn");
 });
 await test("try step answers; Finish saves onboarded and opens the overlay", async () => {
+  await fresh.locator("h1", { hasText: "Try it" }).waitFor();
+  await emitF({ event: "status", state: "loading", text: "Loading speech model…" });
+  await fresh.locator(".ob-try .input").fill("What is this project?");
+  await fresh.locator(".ob-status", { hasText: "Getting ready" }).waitFor();
+  expect(await fresh.getByRole("button", { name: "Send" }).isDisabled(), "Send waits until the engine is ready");
+  await emitF({ event: "error", message: "No knowledge files.", code: "no_knowledge", cmd: "learn" });
+  await emitF({ event: "status", state: "error", text: "No knowledge files." });
+  await fresh.locator(".notice", { hasText: "No knowledge yet" }).waitFor();
+  await fresh.getByRole("button", { name: "Add knowledge" }).click();
+  await fresh.locator("h1", { hasText: "Add your knowledge" }).waitFor();
+  await fresh.getByRole("button", { name: "Next" }).click();
   await fresh.locator("h1", { hasText: "Try it" }).waitFor();
   await emitF({ event: "status", state: "ready", text: "Ready" });
   await fresh.locator(".ob-try .input").fill("What is this project?");

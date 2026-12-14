@@ -49,3 +49,16 @@ def test_diagnostics_returns_log_tail(tmp_path):
     assert "command nope" in diag["log"] and "engine start" in diag["log"]
     err = next(e for e in events if e["event"] == "error")
     assert err["code"] == "unknown"
+
+
+def test_log_scrubs_paths_and_keys(tmp_path):
+    from engine import logs
+    logs.setup(tmp_path)
+    try:
+        raise RuntimeError("cannot read /Users/jane.doe/Documents/secret plan.docx with key sk-ant-api03-ABCDEFGHIJKLMNOP")
+    except RuntimeError:
+        logs.log.exception("job failed")
+    logs.log.info(r"C:\Users\jane\notes.md")
+    text = (tmp_path / "engine.log").read_text()
+    assert "jane" not in text and "ABCDEFGHIJKLMNOP" not in text
+    assert "~/Documents/secret plan.docx" in text and "sk-ant…" in text

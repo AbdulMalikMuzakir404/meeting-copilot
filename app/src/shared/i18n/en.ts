@@ -137,14 +137,14 @@ export const en = {
   permFix: "Fix",
   // support
   support: "Support",
-  supportDesc: "If something does not work, copy the diagnostics into a bug report. They never include your questions, documents or keys.",
+  supportDesc: "If something does not work, copy the diagnostics into a bug report. They leave out your questions, answers and keys and hide file paths — have a quick look before posting.",
   copyDiagnostics: "Copy diagnostics",
   copied: "Copied",
   openLogs: "Open logs folder",
   runSetup: "Run setup again",
   // onboarding
   obWelcomeTitle: "Welcome to Meeting Copilot",
-  obWelcomeBody: "Give it your documents once. In a meeting, hold one key while someone asks, and a short answer from your own material appears — only you can see it.",
+  obWelcomeBody: "Give it your documents once. In a meeting, hold one key while someone asks, and a short answer from your own material appears on your screen.",
   obPrivacy: "Audio is transcribed on this computer. Only the question text, your notes and attachments go to the AI provider you choose.",
   obStart: "Get started",
   obAiTitle: "Connect an AI",

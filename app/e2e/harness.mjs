@@ -30,7 +30,7 @@ export const STUB = (settings) => {
       if (cmd === "secret_get") return null;
       if (cmd === "permissions_status") return window.__perms;
       if (cmd === "request_permission") return false;
-      if (cmd === "app_info") return { version: "0.1.0", os: "macos", arch: "aarch64", app_log: "1700000000 engine started" };
+      if (cmd === "app_info") return { version: "0.1.0", os: "macos", arch: "aarch64", app_log: "1700000000 engine started /Users/jane.doe/x key sk-ant-api03-ABCDEFGHIJKL" };
       return null;
     },
   };

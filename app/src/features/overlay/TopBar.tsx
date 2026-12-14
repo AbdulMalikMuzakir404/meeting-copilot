@@ -4,7 +4,7 @@ import { modelName, providerLabel, type AppSettings } from "../../shared/config"
 import { ERROR_INFO } from "../../shared/errors";
 import type { Status } from "../../state/useEngineSession";
 
-function statusLine(lang: Lang, s: Status) {
+export function statusLine(lang: Lang, s: Status) {
   switch (s.state) {
     case "ready": return t(lang, "ready");
     case "recording": return t(lang, "listening");

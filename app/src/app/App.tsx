@@ -41,7 +41,7 @@ export default function App() {
     }
     const unDrop = onFileDrop((paths) => {
       const v = viewRef.current.name;
-      if (v === "settings") setDropped(paths);
+      if (v === "settings" || v === "onboarding") setDropped(paths);
       else if (v === "overlay") attachments.add(paths);
     });
     return () => { unDrop.then((f) => f()); };
@@ -72,6 +72,7 @@ export default function App() {
     case "loading": return null;
     case "onboarding":
       return <Onboarding initial={settings} session={session} permissions={permissions} only={view.only}
+                         dropped={dropped} onDroppedUsed={() => setDropped([])} onCopyDiagnostics={copyDiagnostics}
                          onSave={onSave} onDone={() => setView({ name: "overlay" })} />;
     case "settings":
       return <SettingsPanel initial={settings} claude={session.claude} knowledgeTokens={session.knowledgeTokens}

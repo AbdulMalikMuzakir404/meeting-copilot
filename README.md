@@ -27,8 +27,8 @@ question and shows you a short answer from *your* material.
    meeting) and **Input Monitoring** (for the hold key), add your documents and try a first question.
 
 Something not working? **Settings → General → Copy diagnostics** and paste it into an
-[issue](https://github.com/AbdulMalikMuzakir404/meeting-copilot/issues) — it never contains your questions, documents
-or keys.
+[issue](https://github.com/AbdulMalikMuzakir404/meeting-copilot/issues). It leaves out your questions, answers and keys
+and hides file paths; have a quick look before posting.
 
 Requirements: macOS 13+, Apple Silicon (M1 or newer), ~2 GB free disk for the speech model (downloaded on first use).
 The very first launch takes ~40 seconds while macOS prepares the speech model; after that it starts in seconds.
