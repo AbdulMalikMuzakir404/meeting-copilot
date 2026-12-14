@@ -1,0 +1,28 @@
+[project]
+name = "meeting-copilot-engine"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.20.0",
+    "faster-whisper>=1.2.1 ; platform_machine != 'arm64' or sys_platform != 'darwin'",
+    "imageio-ffmpeg>=0.8.2",
+    "mlx-whisper>=0.4.3 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "numpy>=2.5.5",
+    "openai>=3.68.0",
+    "pillow>=13.0.0",
+    "platformdirs>=4.14.10",
+    "pypdf>=7.3.1",
+    "python-docx>=1.2.0",
+    "python-pptx>=1.0.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-m 'not e2e'"
+markers = ["e2e: real end-to-end runs (engine process + Claude subscription); run with -m e2e"]

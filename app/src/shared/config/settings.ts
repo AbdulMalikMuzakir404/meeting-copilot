@@ -1,0 +1,39 @@
+// The app settings shape and defaults. Engine-relevant fields mirror engine/config.py Settings.
+export type Provider = "claude_code" | "anthropic" | "openai";
+export type AppSettings = {
+  provider: Provider;
+  model: string;
+  effort: string;
+  meeting_language: string;
+  answer_language: string;
+  stt_backend: "local" | "openai";
+  context_mode: "full" | "notes";
+  knowledge: string[];
+  claude_path: string;
+  hold_key: number;
+  shot_key: number;
+  ui_language: "en" | "id";
+  private_overlay: boolean;
+};
+
+export const DEFAULTS: AppSettings = {
+  provider: "claude_code",
+  model: "claude-opus-5-5",
+  effort: "low",
+  meeting_language: "auto",
+  answer_language: "same",
+  stt_backend: "local",
+  context_mode: "full",
+  knowledge: [],
+  claude_path: "",
+  hold_key: 61,
+  shot_key: 54,
+  ui_language: "en",
+  private_overlay: false,
+};
+
+/** What the engine needs (UI-only fields stay in the app). */
+export function engineSettings(s: AppSettings) {
+  const { ui_language: _ui, private_overlay: _p, ...rest } = s;
+  return rest;
+}

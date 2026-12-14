@@ -1,0 +1,45 @@
+//! Meeting Copilot desktop shell. Wiring only; each module owns one job:
+//!   engine   the Python engine process (commands in, events out)
+//!   window   overlay level, placement, private mode
+//!   screen   screenshots          dialog   file/folder picker
+//!   secrets  OS keychain          files    cache files (pasted images)
+mod dialog;
+mod engine;
+mod files;
+mod screen;
+mod secrets;
+mod window;
+
+use tauri::RunEvent;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
+        .manage(engine::EngineProcess::default())
+        .setup(|app| {
+            window::setup(app);
+            if let Err(e) = engine::start(app.handle()) {
+                eprintln!("{e}");
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            engine::engine_send,
+            screen::capture_screen,
+            dialog::pick_paths,
+            files::save_temp,
+            window::set_private,
+            secrets::secret_get,
+            secrets::secret_set,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building Meeting Copilot")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                engine::stop(app);
+            }
+        });
+}

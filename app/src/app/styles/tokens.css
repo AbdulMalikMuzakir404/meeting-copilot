@@ -1,0 +1,12 @@
+/* Design tokens: colours, radii and the one size scale shared by every control. */
+:root {
+  --bg: #0b161b; --panel: #111f26; --card: #15252d; --card-2: #1a2d36; --line: #22404a; --line-soft: #1c333c;
+  --fg: #e9f1f3; --dim: #8fa3ab; --faint: #5f747c;
+  --accent: #1fd1de; --accent-ink: #062126; --accent-soft: rgba(31, 209, 222, 0.12);
+  --red: #e5484d; --red-soft: rgba(229, 72, 77, 0.14); --amber: #f2b84b; --green: #3ecf8e;
+  --r-sm: 8px; --r: 12px; --r-lg: 16px;
+  --control-h: 36px; --control-h-sm: 30px; --control-r: 10px; --control-px: 12px; --control-fs: 13.5px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px; color: var(--fg); background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}

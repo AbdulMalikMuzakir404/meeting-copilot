@@ -1,0 +1,37 @@
+// Typed client for the Python engine (JSON lines). Commands go through the Rust `engine_send`; events arrive as
+// the Tauri event "engine". The event shapes mirror engine/events.py (see ARCHITECTURE.md).
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+export type EngineState = "starting" | "loading" | "learning" | "ready" | "recording" | "processing" | "error" | "idle";
+export type Attachment = { name: string; kind: string };
+export type SessionUsage = { input_tokens: number; output_tokens: number; cache_read_tokens: number; cost_usd: number | null };
+export type ClaudeStatus = { installed: boolean; logged_in: boolean; subscription: string | null; email: string | null };
+
+export type EngineEvent =
+  | { event: "status"; state: EngineState; text: string }
+  | { event: "configured"; settings: Record<string, unknown> }
+  | { event: "learned"; cache_dir: string }
+  | { event: "knowledge"; files: string[]; tokens: number }
+  | ({ event: "claude_status" } & ClaudeStatus)
+  | { event: "question"; text: string; turn: number; has_image: boolean; attachments: Attachment[] }
+  | { event: "answer_delta"; text: string; turn: number }
+  | { event: "answer_done"; text: string; turn: number; session: SessionUsage }
+  | { event: "image_attached"; attached: boolean }
+  | { event: "screenshot_request" }
+  | { event: "warning"; message: string }
+  | { event: "error"; message: string; cmd: string | null };
+
+export function send(cmd: string, fields: Record<string, unknown> = {}) {
+  return invoke("engine_send", { line: JSON.stringify({ cmd, ...fields }) });
+}
+
+export function onEngineEvent(handler: (e: EngineEvent) => void) {
+  return listen<string>("engine", (msg) => {
+    try {
+      handler(JSON.parse(msg.payload));
+    } catch {
+      /* non-JSON line from the engine: ignore */
+    }
+  });
+}

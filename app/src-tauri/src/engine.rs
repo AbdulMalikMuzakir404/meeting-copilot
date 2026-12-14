@@ -1,0 +1,76 @@
+//! The Python engine process: spawn it, write commands to its stdin, forward its event lines to the UI.
+use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+#[derive(Default)]
+pub struct EngineProcess {
+    child: Mutex<Option<Child>>,
+    stdin: Mutex<Option<ChildStdin>>,
+}
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn find_uv() -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    [format!("{home}/.local/bin/uv"), "/opt/homebrew/bin/uv".into(), "/usr/local/bin/uv".into()]
+        .into_iter()
+        .find(|p| std::path::Path::new(p).exists())
+        .unwrap_or_else(|| "uv".into())
+}
+
+/// Starts the engine and a reader thread that emits every stdout line as the "engine" event.
+pub fn start(app: &AppHandle) -> Result<(), String> {
+    // shortcut: dev runs the engine from the repo with uv; the bundled PyInstaller sidecar comes with packaging.
+    let mut child = Command::new(find_uv())
+        .args(["run", "--quiet", "python", "-m", "engine"])
+        .current_dir(repo_root())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .map_err(|e| format!("cannot start engine: {e}"))?;
+    let stdout = child.stdout.take().ok_or("no engine stdout")?;
+    let state = app.state::<EngineProcess>();
+    *state.stdin.lock().unwrap() = child.stdin.take();
+    *state.child.lock().unwrap() = Some(child);
+    let handle = app.clone();
+    // Test hook: MEETING_COPILOT_E2E_LOG=<file> appends every engine event so the full-app smoke test can assert on it.
+    let mut e2e_log = std::env::var("MEETING_COPILOT_E2E_LOG")
+        .ok()
+        .and_then(|p| std::fs::OpenOptions::new().create(true).append(true).open(p).ok());
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if let Some(f) = e2e_log.as_mut() {
+                let _ = writeln!(f, "{line}");
+            }
+            let _ = handle.emit("engine", line);
+        }
+        let _ = handle.emit("engine", r#"{"event":"status","state":"error","text":"Engine stopped"}"#);
+    });
+    Ok(())
+}
+
+/// Asks the engine to shut down (it stops its capture helper), then makes sure the process is gone.
+pub fn stop(app: &AppHandle) {
+    let state = app.state::<EngineProcess>();
+    if let Some(stdin) = state.stdin.lock().unwrap().as_mut() {
+        let _ = writeln!(stdin, r#"{{"cmd":"shutdown"}}"#);
+    }
+    if let Some(mut child) = state.child.lock().unwrap().take() {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let _ = child.kill();
+    }
+}
+
+/// One JSON command line from the UI to the engine.
+#[tauri::command]
+pub fn engine_send(state: State<EngineProcess>, line: String) -> Result<(), String> {
+    let mut guard = state.stdin.lock().unwrap();
+    let stdin = guard.as_mut().ok_or("engine not running")?;
+    writeln!(stdin, "{line}").and_then(|_| stdin.flush()).map_err(|e| e.to_string())
+}
