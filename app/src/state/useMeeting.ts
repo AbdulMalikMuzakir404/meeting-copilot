@@ -13,6 +13,7 @@ export function useMeeting() {
   const [meetings, setMeetings] = useState<MeetingInfo[]>([]);
   const [now, setNow] = useState(Date.now());
   const recordingPath = useRef<string | null>(null);
+  const finishing = useRef(0);  // meetings being summarized right now (one can start while another finishes)
 
   useEffect(() => {
     const unlisten = onEngineEvent((e) => {
@@ -21,7 +22,7 @@ export function useMeeting() {
       if (e.event === "engine_restarted") send("meeting_status").catch(() => {});  // a restarted engine records nothing
       if (e.event === "meetings") setMeetings(e.meetings);
       if (e.event !== "meeting") return;
-      if (e.state === "idle") { setState("idle"); return; }
+      if (e.state === "idle") { finishing.current = 0; setState("idle"); return; }
       if (e.state === "recording") {
         setState("recording");
         setStartedAt(e.started ? Date.parse(e.started) : Date.now());  // also right after a window reload
@@ -29,10 +30,17 @@ export function useMeeting() {
         recordingPath.current = e.path ?? null;
         setResult(null);
       }
-      if (e.state === "finalizing") setState((s) => (s === "recording" && !e.path ? s : "finalizing"));
+      if (e.state === "finalizing") {
+        if (e.path) finishing.current += 1;
+        else finishing.current = Math.max(finishing.current, 1);  // status after a reload: at least one
+        setState((s) => (s === "recording" && !e.path ? s : "finalizing"));
+      }
       if (e.state === "saved" || e.state === "error") {
         // a recovered or earlier meeting finishing never ends the recording that is running now
-        if (!e.recovered) setState((s) => (s === "recording" ? s : "idle"));
+        if (!e.recovered) {
+          finishing.current = Math.max(0, finishing.current - 1);
+          setState((s) => (s === "recording" || finishing.current > 0 ? s : "idle"));
+        }
         setResult(e);
       }
     });

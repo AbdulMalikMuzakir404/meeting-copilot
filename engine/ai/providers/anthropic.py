@@ -35,17 +35,17 @@ class AnthropicProvider:
         self.advisor = advisor_for(self.model)
 
     @staticmethod
-    def _stream_after_consult(stream, on_delta, streamed):
-        """Text written before the advisor's result is planning: hold it back; stream what follows live."""
-        consulted = False
+    def _stream_after_consult(stream, on_delta, state):
+        """Text written before the advisor's result is planning: hold it back; stream what follows live.
+        state: {"consulted", "streamed"}, kept across pause_turn continuations."""
         for event in stream:
             kind = getattr(event, "type", "")
             if kind == "content_block_start" and getattr(event.content_block, "type", "") == "advisor_tool_result":
-                consulted = True
-            elif kind == "content_block_delta" and consulted and on_delta:
+                state["consulted"] = True
+            elif kind == "content_block_delta" and state["consulted"] and on_delta:
                 text = getattr(event.delta, "text", None)
                 if text:
-                    streamed[0] = True
+                    state["streamed"] = True
                     on_delta(text)
 
     def ask(self, system, user, images=None, on_delta=None, max_tokens=16000, advise=False):
@@ -73,11 +73,11 @@ class AnthropicProvider:
             params["tools"] = [{"type": "advisor_20260301", "name": "advisor", "model": self.advisor, "max_uses": 1}]
         stream_cm = (self.client.beta.messages.stream(betas=betas, **extra, **params) if betas
                      else self.client.messages.stream(**params))
-        msg, earlier, streamed = None, [], [False]
+        msg, earlier, state = None, [], {"consulted": False, "streamed": False}
         for _ in range(4):  # a server-side tool (the advisor) may pause the turn: continue it
             with stream_cm as stream:
                 if advise:
-                    self._stream_after_consult(stream, on_delta, streamed)
+                    self._stream_after_consult(stream, on_delta, state)
                 else:
                     for text in stream.text_stream:
                         on_delta and on_delta(text)
@@ -98,7 +98,7 @@ class AnthropicProvider:
         if consulted:  # anything written before consulting the advisor is planning, not the answer
             blocks = blocks[consulted[-1] + 1:]
         text = "".join(b.text for b in blocks if b.type == "text").strip()
-        if advise and on_delta and text and not streamed[0]:
+        if advise and on_delta and text and not state["streamed"]:
             on_delta(text)  # the model answered without consulting: deliver it now
         u = msg.usage
         all_usage = earlier + [u]  # every continuation is billed

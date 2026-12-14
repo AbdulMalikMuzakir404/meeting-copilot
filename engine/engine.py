@@ -279,9 +279,9 @@ class Engine:
         s = self.settings
         meta = store.meta()
         on = lambda key: meta.get(key, getattr(s, key))  # the switches as they were when recording started
-        if recovered and not meta.get("transcript_complete"):  # cut off mid-meeting: rebuild from the raw audio
-            retranscribe(store, self.assistant.transcribe)
-            store.write_meta(transcript_complete=True)
+        if recovered and not meta.get("transcript_complete") and not meta.get("retranscribe_gave_up"):
+            if retranscribe(store, self.assistant.transcribe):  # cut off mid-meeting: rebuild from the raw audio
+                store.write_meta(transcript_complete=True)
         store.rewrite_transcript()
         lines = store.lines()
         transcript = store.transcript_text()
@@ -359,6 +359,9 @@ class Engine:
         self.assistant.stt.warm_up()
 
     def start_capture(self):
+        session = self.meeting.session
+        if session:  # restarting the capture mid-meeting leaves a short gap in the others' audio
+            session.mark_gap("others")
         self.live.start(self.settings.hold_key, self.settings.shot_key)
 
     # -- questions ----------------------------------------------------------------

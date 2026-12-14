@@ -413,3 +413,30 @@ def test_finishing_failure_right_after_stop_reports_an_error_and_clears_finalizi
     eng._finishing = 1
     eng._finish_safely(store, stop=Broken())
     assert eng._finishing == 0 and [f["state"] for e, f in events if e == "meeting"] == ["error"]
+
+
+
+def test_offline_launches_never_end_retranscription(tmp_path):
+    from engine.session.meeting import retranscribe
+    store = MeetingStore.create(tmp_path)
+    store.append_line("others", 1.0, "live line", 3.0)
+    store.append_audio("others", np.concatenate([silence(0.5), tone(2, 0.2), silence(1)]))
+    offline = lambda a: (_ for _ in ()).throw(ConnectionError("Connection error."))
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            retranscribe(store, offline)
+    assert store.meta().get("recover_attempts", 0) == 0 and not store.meta().get("retranscribe_gave_up")
+    assert retranscribe(store, fake_transcribe) is True     # back online: rebuilt from the audio
+
+
+def test_known_gaps_are_padded_at_once(tmp_path):
+    from engine.session.meeting import _Session
+    s = _Session(MeetingStore.create(tmp_path), lambda *a, **k: None, fake_transcribe)
+    s.feed("me", np.zeros(1600, np.float32))
+    time.sleep(1.0)
+    s.feed("me", np.zeros(1600, np.float32))                 # 1 s behind, unknown cause: not padded
+    assert s.samples["me"] == 3200
+    s._mic_event("gap", "microphone changed, restarting")   # the helper says the device changed
+    s.feed("me", np.zeros(1600, np.float32))
+    assert s.samples["me"] >= 0.9 * SR
+    s.abandon()

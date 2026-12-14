@@ -67,7 +67,9 @@ class MacMicrophone:
     def _events(self):
         for line in self.proc.stderr:
             msg = line.decode(errors="replace").strip()
-            if msg and "capturing" not in msg and "restarting" not in msg:
+            if "restarting" in msg:
+                self.on_error("gap", msg)  # the input device changed: a short gap in the audio
+            elif msg and "capturing" not in msg:
                 self.on_error("microphone", f"Microphone problem: {msg.removeprefix('syscap: ')}")
 
     def stop(self):

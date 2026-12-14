@@ -15,6 +15,7 @@ import time
 import numpy as np
 
 from .. import events as ev
+from ..errors import classify
 from ..meeting import MeetingStore, Segmenter, acoustic_echo, is_echo
 
 SR = 16000
@@ -32,6 +33,8 @@ class _Session:
         self.store, self.emit, self.transcribe, self.live, self.realtime = store, emit, transcribe, live, realtime
         self.others_track, self.sink, self.stt_failures = others_track, sink, 0
         self.mic_restarts = 0
+        self.gap = {"me": False, "others": False}  # a known short gap in this stream: pad the next chunk
+        self.stt_errors = []
         self.t0 = time.monotonic()
         self.lock = threading.Lock()          # serializes feeds with stop()
         self.accepting = True
@@ -74,7 +77,8 @@ class _Session:
             return 0
         expected = int((time.monotonic() - self.t0) * SR) - n
         behind = expected - self.samples[who]
-        threshold = SR // 4 if self.samples[who] == 0 else 2 * SR
+        known_gap, self.gap[who] = self.gap[who], False
+        threshold = SR // 4 if self.samples[who] == 0 or known_gap else 2 * SR
         return min(behind, 600 * SR) if behind > threshold else 0
 
     def _ahead(self, who, chunk):
@@ -125,8 +129,7 @@ class _Session:
     def start_mic(self, make_mic):
         self.make_mic = make_mic
         try:
-            mic = make_mic(lambda c: self.feed("me", c),
-                           lambda kind, m: self.emit(ev.WARNING, code="microphone", message=m))
+            mic = make_mic(lambda c: self.feed("me", c), self._mic_event)
         except Exception as e:  # recording the others still works without a microphone
             self.emit(ev.WARNING, code="microphone", message=f"Microphone not available: {e}")
             return
@@ -135,6 +138,15 @@ class _Session:
                 mic and mic.stop()
                 return
             self.mic, self.last_mic = mic, time.monotonic()
+
+    def _mic_event(self, kind, message):
+        if kind == "gap":  # the helper restarted the microphone in place (device changed): audio was lost
+            self.gap["me"] = True
+        else:
+            self.emit(ev.WARNING, code="microphone", message=message)
+
+    def mark_gap(self, who):
+        self.gap[who] = True
 
     def _watch_mic(self):
         """The microphone stopped delivering (e.g. headphones plugged in): start it again."""
@@ -232,6 +244,7 @@ class _Session:
             return (self.transcribe(utterance.audio) or "").strip()
         except Exception as e:  # one bad chunk must not end the recording
             self.stt_failures += 1
+            self.stt_errors.append(e)
             self.emit(ev.WARNING, message=f"Could not transcribe part of the meeting ({type(e).__name__}).")
             return ""
 
@@ -333,12 +346,14 @@ def retranscribe(store, transcribe, emit=lambda *a, **k: None):
                 session.feed(who, np.asarray(chunk, np.float32), write=False)
     session.stop()
     if session.stt_failures:
-        attempts = store.meta().get("recover_attempts", 0) + 1
+        offline = any(classify(e) in ("network", "timeout", "rate_limit") for e in session.stt_errors)
+        attempts = store.meta().get("recover_attempts", 0) + (0 if offline else 1)
         store.write_meta(recover_attempts=attempts)
-        if attempts < 2:  # maybe offline right now: keep everything and try again on the next launch
+        if offline or attempts < 2:  # try again on the next launch (being offline never counts as a failure)
             raise RuntimeError(f"Speech-to-text failed on {session.stt_failures} parts of the recording; "
                                "the meeting will be finished next time the app starts.")
-        return False  # still failing: keep the live transcript saved during the meeting and summarize that
+        store.write_meta(retranscribe_gave_up=True)
+        return False  # keeps failing: keep the live transcript saved during the meeting and summarize that
     store.reset_lines()
     for who, start, end, text in sorted(lines, key=lambda x: x[1]):
         store.append_line(who, start, text, end)

@@ -704,6 +704,17 @@ await test("an earlier meeting finishing does not end the current recording; fin
   await page.locator(".record-btn", { hasText: "Record" }).waitFor();
 });
 
+await test("two meetings finishing: the first saved one does not end 'Saving…' early", async () => {
+  await emit({ event: "meeting", state: "finalizing", path: "/m/g1" });
+  await emit({ event: "meeting", state: "finalizing", path: "/m/g2" });
+  await emit({ event: "meeting", state: "saved", path: "/m/g1", title: "G1", summary: "/m/g1/summary.md", stats: {} });
+  await page.locator(".notice.saved", { hasText: "G1" }).waitFor();
+  expect(await page.locator(".record-btn", { hasText: "Saving" }).count() === 1, "still saving the second");
+  await emit({ event: "meeting", state: "saved", path: "/m/g2", title: "G2", summary: "/m/g2/summary.md", stats: {} });
+  await page.locator(".record-btn", { hasText: "Record" }).waitFor();
+  await page.locator(".notice.saved .icon-btn").click();
+});
+
 await test("no console errors", async () => {
   expect(consoleErrors.length === 0, consoleErrors.join(" | "));
 });
