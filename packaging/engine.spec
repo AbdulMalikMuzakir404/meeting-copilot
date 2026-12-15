@@ -24,6 +24,7 @@ a = Analysis(
               # only used by mlx-whisper's word timestamps (stubbed in engine_main.py) and the optional HF accelerator
               "numba", "llvmlite", "scipy", "hf_xet"],
     noarchive=False,
+    optimize=2,  # ship .pyc without docstrings or asserts (-OO): smaller, a little less to read if decompiled
 )
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="meeting-copilot-engine", console=True,

@@ -41,6 +41,19 @@ and hides file paths; have a quick look before posting.
 Requirements: macOS 13+, Apple Silicon (M1 or newer), ~2 GB free disk for the speech model (downloaded on first use).
 The very first launch takes ~40 seconds while macOS prepares the speech model; after that it starts in seconds.
 
+### Verify your download
+
+Each release ships a `SHA256SUMS` file (committed at the tag and attached to the release). To confirm your copy is
+the exact, unmodified build the author published:
+
+```sh
+./scripts/verify_release.sh ~/Downloads/Meeting-Copilot_X_macOS-AppleSilicon.dmg
+```
+
+It checks the hashes and that the code signature is intact. Download only from the official
+[releases page](https://github.com/AbdulMalikMuzakir404/meeting-copilot/releases). See [SECURITY.md](SECURITY.md)
+for what this does and does not protect against.
+
 ## Privacy
 
 Nothing is sent to us — there is no server. Audio is transcribed on your computer. The text of a question, your study
@@ -72,8 +85,11 @@ scripts/       build and test runners
 ```bash
 ./scripts/build_engine.sh                          # frozen engine → dist/engine (no Python needed by users)
 cd app && VITE_PUBLIC_BUILD=1 bun run tauri build    # → src-tauri/target/release/bundle/dmg/
+./scripts/release_manifest.sh "src-tauri/target/release/bundle/dmg/"*.dmg  # → SHA256SUMS (commit + attach to the release)
 ```
-`VITE_PUBLIC_BUILD=1` hides the Claude-subscription provider, which is meant for personal builds only.
+`VITE_PUBLIC_BUILD=1` hides the Claude-subscription provider, which is meant for personal builds only. The engine
+and the app are signed with the macOS hardened runtime, so editing any shipped binary breaks the signature and
+macOS refuses to launch it. `SHA256SUMS` lets users verify a download (see [SECURITY.md](SECURITY.md)).
 
 Rebuilding often on your own Mac? Run `./scripts/sign_identity.sh` once and build with
 `APPLE_SIGNING_IDENTITY="Meeting Copilot Local"`, so macOS keeps the permissions between builds.

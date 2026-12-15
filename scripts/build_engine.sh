@@ -15,7 +15,15 @@ if [ "$(uname)" = "Darwin" ]; then
   # Stable code identities for the helpers. APPLE_SIGNING_IDENTITY (e.g. the local "Meeting Copilot Local" certificate
   # from scripts/sign_identity.sh) keeps macOS permissions across rebuilds; without it they are signed ad hoc.
   ID="${APPLE_SIGNING_IDENTITY:--}"
-  codesign -f -s "$ID" -i id.my.abdulmalikmuzakir.meetingcopilot.syscap "$ROOT/dist/engine/syscap" 2>/dev/null
-  codesign -f -s "$ID" -i id.my.abdulmalikmuzakir.meetingcopilot.engine "$ROOT/dist/engine/meeting-copilot-engine" 2>/dev/null
+  # Hardened runtime: editing a shipped binary breaks its signature and macOS then refuses to launch it.
+  # - syscap captures the microphone (AVAudioEngine), which hardened runtime blocks without the audio-input
+  #   entitlement — reuse the app's Entitlements.plist, which already grants exactly that.
+  # - the engine is PyInstaller (unsigned bundled libs, CPython/Metal executable memory), so it needs the
+  #   library-validation / executable-memory relaxations in EngineEntitlements.plist.
+  # (stderr is left visible on purpose: with `set -e` a silent codesign failure would abort with no reason.)
+  codesign -f -s "$ID" --options runtime --entitlements "$ROOT/app/src-tauri/Entitlements.plist" \
+    -i id.my.abdulmalikmuzakir.meetingcopilot.syscap "$ROOT/dist/engine/syscap"
+  codesign -f -s "$ID" --options runtime --entitlements "$ROOT/app/src-tauri/EngineEntitlements.plist" \
+    -i id.my.abdulmalikmuzakir.meetingcopilot.engine "$ROOT/dist/engine/meeting-copilot-engine"
 fi
 du -sh "$ROOT/dist/engine"
