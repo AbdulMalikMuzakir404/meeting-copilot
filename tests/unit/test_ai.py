@@ -23,6 +23,8 @@ def test_answer_modes_set_the_register():
     assert Settings.from_dict({}).tone == "normal" and Settings.from_dict({"tone": "pitch"}).tone == "pitch"
     assert "Answer mode: PITCH" in prompts.user_message("q", [], False, tone="pitch")
     assert "Answer mode" not in prompts.user_message("q", [], False)  # normal: nothing extra
+    typed = prompts.user_message("Kenapa pakai WeakMap?", [], False, typed=True)
+    assert "unless it asks for another language" in typed  # a typed question keeps its language too
 
 
 def test_claude_code_provider_uses_subscription_not_api_key(tmp_path, monkeypatch):

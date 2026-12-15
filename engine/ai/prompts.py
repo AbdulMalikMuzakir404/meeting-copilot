@@ -158,14 +158,15 @@ def user_message(question, history, has_image, extra_text="", typed=False, skill
     who = "Presenter typed" if typed else "Participant asked"
     # the chosen mode, repeated per question so the default spoken style doesn't win; placed BEFORE the question so
     # the question and the language reminder stay together (between them it pulled English answers into Indonesian)
-    same = " Same language as the question." if same_language and not typed else ""
+    same = " Same language as the question." if same_language else ""
     over = " A typed instruction below overrides it." if typed else ""
     mode = f"(Answer mode: {TONE_REMINDERS[tone]} Facts only as known.{same}{over})\n\n" if tone in TONE_REMINDERS else ""
     text = (f"Conversation so far:\n{hist}" if hist else "") + f"{mode}{who}: {question}"
     text += "\n(Images are attached.)" if has_image else ""
     text += f"\n\nAttached files:\n{extra_text}" if extra_text else ""
-    if same_language and not typed:  # right next to the question: knowledge in another language must not pull it
-        text += "\n\n(Reply in the language this question is in.)"
+    if same_language:  # right next to the question: knowledge in another language must not pull it
+        text += ("\n\n(Reply in the language this message is written in, unless it asks for another language.)"
+                 if typed else "\n\n(Reply in the language this question is in.)")
     if skills:  # user skills matched to this question (kept out of the cached system prompt)
         text += "\n\nAlso follow these skills for this answer:\n" + "\n\n".join(f"## {s.name}\n{s.body}" for s in skills)
     return text

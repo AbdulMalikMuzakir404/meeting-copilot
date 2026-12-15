@@ -155,6 +155,26 @@ def test_04_answer_language_indonesian(engine, work):
     engine.wait(lambda e: e["event"] == "configured", 30)
 
 
+def test_04b_answer_modes_change_the_register_not_the_language(engine, work):
+    """Formal: standard Indonesian, no slang. Simple, asked in English: still English, no jargon-only answer."""
+    kn = {**FAST, "knowledge": [str(work / "kn")]}
+    engine.send("configure", settings={**kn, "tone": "formal"})
+    engine.wait(lambda e: e["event"] == "configured", 30)
+    done, _ = engine.ask("Kenapa kamu pakai WeakMap untuk sesi?")
+    text = done["text"]
+    assert not re.search(r"\b(nggak|gak|gue|bikin|kayak|gini|sih|dong)\b", text, re.I), text
+    assert len(set(re.findall(r"\w+", text.lower())) & {"yang", "dan", "untuk", "dengan", "saya", "tidak", "karena"}) >= 2, text
+    done, _ = engine.ask("Ulangi jawaban tadi dalam bahasa Inggris.")  # a typed instruction may ask for another language
+    assert len(set(re.findall(r"\w+", done["text"].lower())) & {"the", "and", "it", "is", "so", "we", "i", "of"}) >= 3, done["text"]
+    engine.send("configure", settings={**kn, "tone": "simple"})
+    engine.wait(lambda e: e["event"] == "configured", 30)
+    done, _ = engine.ask("Why did you use a WeakMap for sessions?")
+    text = done["text"]
+    assert len(set(re.findall(r"\w+", text.lower())) & {"the", "and", "it", "is", "so", "we", "i", "of"}) >= 3, text
+    engine.send("configure", settings=kn)
+    engine.wait(lambda e: e["event"] == "configured", 30)
+
+
 def test_05_image_attachment(engine, work):
     done, got = engine.ask("What shape and colour is in the attached image? Answer in a few words.", [work / "shape.png"])
     q = next(e for e in got if e["event"] == "question")
