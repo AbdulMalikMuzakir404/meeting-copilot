@@ -112,6 +112,7 @@ class Engine:
             {"name": k.name, "description": k.description, "builtin": k.builtin, "use": k.use,
              "enabled": k.name not in s.disabled_skills} for k in everything])
         self.assistant.same_language = s.answer_language in ("", "same")
+        self.assistant.tone = s.tone
         self.assistant.advise = s.advisor == "all"
         try:
             self.assistant.provider = make_provider(s.provider, self.keys.get(s.provider), s.model, s.effort,
@@ -133,9 +134,9 @@ class Engine:
         with self._system_lock:
             if self.study is not None:
                 system = prompts.system_prompt(self.study.notes, self.study.material, s.answer_language,
-                                               s.context_mode, s.effort, self.answer_skills())
+                                               s.context_mode, s.effort, self.answer_skills(), s.tone)
             elif self.assistant.system is not None:  # general mode (no knowledge): keep it in the current language
-                system = prompts.general_prompt(s.answer_language, s.effort, self.answer_skills())
+                system = prompts.general_prompt(s.answer_language, s.effort, self.answer_skills(), s.tone)
             else:
                 return
             if s.meeting_memory:
@@ -177,7 +178,7 @@ class Engine:
             self.study = None
             self.assistant.glossary = ""
             self.assistant.system = prompts.general_prompt(self.settings.answer_language, self.settings.effort,
-                                                           self.answer_skills())
+                                                           self.answer_skills(), self.settings.tone)
             self.emit(ev.WARNING, code="no_knowledge",
                       message="No knowledge yet: answers come from general knowledge. Add documents in Settings → Knowledge.")
             self.emit(ev.KNOWLEDGE, files=[], tokens=0)

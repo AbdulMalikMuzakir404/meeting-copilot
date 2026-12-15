@@ -108,6 +108,10 @@ States: `starting, loading, learning, ready, recording, processing, error`. Type
   The **skills** carry the delivery: `spoken-answer` (always) plus `explain-concept`, `defend-decision`,
   `tricky-or-unknown`, `numbers-and-results`. They go in the cached system prompt; the user's own skills are matched
   to each question by description and added to that question only (the cached prefix stays the same).
+- **Answer modes** (setting `tone`, `prompts.TONES`): the register and framing (formal, informal, technical, simple,
+  pitch, interview; default normal). The full rule is in the cached system prompt and a one-line reminder goes next
+  to each question (`TONE_REMINDERS`). Length stays with the response style. The overlay switch only sends
+  `configure` (no re-study).
 - The **advisor** (`ai/providers/anthropic.py`, Anthropic API only) lets the answering model consult Claude Fable
   once before writing. Setting `advisor`: off / study (study notes + meeting summaries, default) / all.
 - `tests/eval/answer_quality.py` grades real answers (16 questions, id + en) with a judge model:

@@ -33,7 +33,7 @@
 .select-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: var(--control-h);
   border-bottom: 1px solid var(--line); color: var(--faint); }
 .select-search input { flex: 1; background: none; border: none; outline: none; color: var(--fg); font: inherit; font-size: var(--control-fs); }
-.select-pop ul { list-style: none; margin: 0; padding: 4px; max-height: 240px; overflow-y: auto; }
+.select-pop ul { list-style: none; margin: 0; padding: 4px; max-height: 250px; overflow-y: auto; }
 .select-pop li { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 7px;
   font-size: var(--control-fs); cursor: pointer; }
 .select-pop li.active { background: var(--line-soft); }

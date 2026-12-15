@@ -4,6 +4,7 @@ export type AppSettings = {
   provider: Provider;
   model: string;
   effort: string;
+  tone: string;
   meeting_language: string;
   answer_language: string;
   stt_backend: "local" | "openai";
@@ -33,6 +34,7 @@ export const DEFAULTS: AppSettings = {
   provider: PUBLIC_BUILD ? "anthropic" : "claude_code",
   model: "claude-opus-5-5",
   effort: "low",
+  tone: "normal",
   meeting_language: "auto",
   answer_language: "same",
   stt_backend: "local",

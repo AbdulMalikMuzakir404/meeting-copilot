@@ -468,6 +468,43 @@ await test("very long file names and answers stay inside the window", async () =
   expect(!overflow, "no horizontal overflow");
 });
 
+await test("answer mode switches from the overlay without re-studying", async () => {
+  const trigger = page.locator(".tone-select .select-trigger");
+  expect((await trigger.textContent()).includes("Normal"), "default mode shown");
+  await emit({ event: "warning", code: "no_knowledge", message: "No knowledge yet" });
+  await page.waitForTimeout(100);
+  const noticesBefore = await page.locator(".notice").count();
+  await reset();
+  await trigger.click();
+  await page.keyboard.press("Escape");
+  expect((await page.locator(".tone-select .select-pop").count()) === 0, "Esc closes the list");
+  expect((await sent("cancel")).length === 0, "closing the list with Esc does not clear or cancel the answer");
+  await trigger.click();
+  await shot("overlay-answer-mode");
+  await page.getByRole("option", { name: /Pitch/ }).click();
+  await page.waitForTimeout(200);
+  const conf = (await sent("configure")).at(-1);
+  expect(conf?.settings.tone === "pitch", "configure with the new mode");
+  expect((await page.locator(".notice").count()) === noticesBefore, "a mode switch keeps warnings that still apply");
+  expect((await sent("learn")).length === 0, "no re-study for a mode change");
+  expect((await calls("plugin:store|set")).at(-1)?.args.value.tone === "pitch", "mode saved");
+  expect((await trigger.textContent()).includes("Pitch"), "label updated");
+});
+await test("Settings → AI lists the answer modes", async () => {
+  await page.locator(".icon-btn[aria-label='Settings']").click();
+  await page.locator(".nav", { hasText: "AI" }).click();
+  const mode = page.getByRole("button", { name: "Answer mode" });
+  expect((await mode.textContent()).includes("Pitch"), "Settings shows the overlay's choice");
+  await mode.click();
+  expect((await page.getByRole("option").count()) === 7, "seven modes");
+  await page.getByRole("option", { name: /Formal/ }).click();
+  await reset();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.waitForTimeout(200);
+  expect((await sent("configure")).at(-1)?.settings.tone === "formal", "saved from Settings");
+  await page.getByRole("button", { name: /Back|Close|Done/ }).first().click();
+  await page.locator(".tone-select").waitFor();
+});
 await test("a quick click on the hold button always sends release", async () => {
   await reset();
   const box = await page.locator(".hold-btn").boundingBox();

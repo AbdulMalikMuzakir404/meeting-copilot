@@ -19,6 +19,7 @@ class Settings:
     model: str = "claude-opus-5-5"
     effort: str = "low"                    # low | medium | high | xhigh | max ("" = model default); low = fastest
     meeting_language: str = "auto"         # Whisper language code or "auto"
+    tone: str = "normal"                   # answer mode: normal | formal | informal | technical | simple | pitch | interview
     answer_language: str = "same"          # "same" as the question, or a language code
     stt_backend: str = "local"             # local | openai
     context_mode: str = "full"             # full (notes + material) | notes (cheaper, faster)

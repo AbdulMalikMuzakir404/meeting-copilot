@@ -20,10 +20,10 @@ import "./overlay.css";
 
 type Props = {
   settings: AppSettings; session: EngineSession; attachments: Attachments; permissionsMissing: boolean; meeting: Meeting;
-  onOpenSettings: () => void; onAction: (a: ErrorAction) => void;
+  onOpenSettings: () => void; onAction: (a: ErrorAction) => void; onTone: (tone: string) => void;
 };
 
-export default function Overlay({ settings, session, attachments, permissionsMissing, meeting, onOpenSettings, onAction }: Props) {
+export default function Overlay({ settings, session, attachments, permissionsMissing, meeting, onOpenSettings, onAction, onTone }: Props) {
   const lang = settings.ui_language;
   const busy = session.status.state === "processing";
   const u = session.usage;
@@ -41,7 +41,7 @@ export default function Overlay({ settings, session, attachments, permissionsMis
 
   return (
     <div className="shell">
-      <TopBar settings={settings} status={session.status} onOpenSettings={onOpenSettings} />
+      <TopBar settings={settings} status={session.status} onOpenSettings={onOpenSettings} onTone={onTone} />
       {permissionsMissing && <PermissionBanner lang={lang} onFix={() => onAction("permissions")} />}
       <QaCards lang={lang} asked={session.asked} answer={session.answer} busy={busy} />
       {settings.live_transcript && meeting.state === "recording" && <TranscriptDrawer lang={lang} lines={meeting.lines} />}

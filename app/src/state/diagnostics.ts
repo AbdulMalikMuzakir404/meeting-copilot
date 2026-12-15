@@ -12,7 +12,7 @@ export async function buildDiagnostics(s: AppSettings, engineLog: () => Promise<
     appInfo().catch(() => null), permissionsStatus().catch(() => null), engineLog()]);
   return scrub([
     `Meeting Copilot ${info?.version ?? "?"} · ${info?.os ?? "?"} ${info?.arch ?? ""}`,
-    `AI: ${s.provider} · ${s.model} · effort ${s.effort}`,
+    `AI: ${s.provider} · ${s.model} · effort ${s.effort} · mode ${s.tone}`,
     `Speech: ${s.stt_backend} · languages ${s.meeting_language} → ${s.answer_language}`,
     `Knowledge: ${s.knowledge.length} item(s) · answer from ${s.context_mode}`,
     perms ? `Permissions: screen ${perms.screen ? "yes" : "NO"} · input ${perms.input ? "yes" : "NO"}` : "Permissions: ?",

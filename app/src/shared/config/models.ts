@@ -22,5 +22,7 @@ export const modelName = (id: string) =>
   Object.values(MODELS).flat().find((m) => m.id === id)?.name.replace(/^Claude /, "") ?? id;
 
 export const EFFORTS = ["low", "medium", "high", "max"] as const;
+/** Answer modes: how answers sound (the engine's prompts.TONES); length stays with EFFORTS. */
+export const TONES = ["normal", "formal", "informal", "technical", "simple", "pitch", "interview"] as const;
 
 export const providerLabel = (p: Provider) => ({ claude_code: "Claude Code", anthropic: "Anthropic", openai: "OpenAI" })[p];

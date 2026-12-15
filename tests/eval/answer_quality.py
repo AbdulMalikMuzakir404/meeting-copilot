@@ -116,8 +116,68 @@ def main(label):
     report(label, rows)
 
 
+TONE_QUESTIONS = [
+    "Kenapa kamu pakai WeakMap untuk menyimpan sesi, bukan Map biasa?",
+    "Apa dampak project ini buat perusahaan?",
+    "Ceritakan tantangan terbesar yang kamu hadapi dan bagaimana kamu mengatasinya.",
+    "How does the job queue work?",
+    "What was the hardest problem you solved, and what was the result?",
+]
+TONE_RUBRIC = """You grade whether a spoken answer matches the ANSWER MODE the presenter chose. Return ONLY JSON:
+{"fit": 1-5, "grounded": true|false, "note": "<one short reason>"}
+Modes: normal = polite but relaxed speech; formal = courteous standard register (Indonesian: "tidak", no slang
+like nggak/bikin/kayak/nah/sih); informal = relaxed everyday chat with colleagues; technical = precise mechanism,
+names and trade-offs for engineers; simple = no jargon, everyday words or an analogy for a non-technical listener;
+pitch = leads with benefit/impact and closes on value, confident; interview = a compact first-person story
+(situation, task, action, result) when the question invites one, otherwise a direct professional answer.
+- fit: 5 = clearly in the chosen mode; 1 = sounds like a different mode.
+- grounded: false if it adds a NEW fact, number, cause, plan or claim that the MATERIAL does not support."""
+SLANG = re.compile(r"\b(nggak|gak|enggak|gue|bikin|kayak|gini|nah|sih|dong)\b", re.I)
+
+
+def tones(label):
+    """Every answer mode on the same questions: does each sound like its mode, and stay grounded?"""
+    material = (HERE / "knowledge" / "laporan-magang.md").read_text()
+    eng = Engine(lambda e, **f: None)
+    judge = ClaudeCodeProvider(JUDGE, "low")
+    rows = []
+    for tone in ("normal", "formal", "informal", "technical", "simple", "pitch", "interview"):
+        eng.configure({"provider": "claude_code", "model": MODEL, "effort": EFFORT, "answer_language": "same",
+                       "knowledge": [str(HERE / "knowledge")], "context_mode": "full", "tone": tone})
+        eng.learn()
+        for q in TONE_QUESTIONS:
+            eng.assistant.conversation.history.clear()
+            ans = eng.assistant.answer(q) or ""
+            verdict, _ = judge.ask(TONE_RUBRIC, f"MATERIAL:\n{material}\n\nMODE: {tone}\nQUESTION: {q}\n\nANSWER:\n{ans}",
+                                   max_tokens=400)
+            try:
+                g = json.JSONDecoder().raw_decode(verdict[verdict.index("{"):])[0]
+            except ValueError:
+                g = {"fit": 0, "grounded": False, "note": "unparsable verdict"}
+            g["language_ok"] = lang(q) == lang(ans)
+            if tone == "formal" and lang(q) == "id":
+                g["slang"] = SLANG.findall(ans)
+            rows.append({**g, "tone": tone, "q": q, "answer": ans, "words": words(ans)})
+            print(f"{tone:9} fit={g.get('fit')} g={g.get('grounded')} lang={g['language_ok']} w={words(ans)} "
+                  f"{g.get('slang', '')}  {q[:40]}")
+    out = HERE / "results"
+    out.mkdir(exist_ok=True)
+    (out / f"{label}.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1))
+    n = len(rows)
+    print(f"\n{label}: fit {sum(r['fit'] for r in rows) / n:.2f}  grounded {sum(r['grounded'] for r in rows)}/{n}"
+          f"  language {sum(r['language_ok'] for r in rows)}/{n}"
+          f"  formal slang {sum(bool(r.get('slang')) for r in rows)}")
+    for tone in dict.fromkeys(r["tone"] for r in rows):
+        mine = [r for r in rows if r["tone"] == tone]
+        print(f"  {tone:9} fit {sum(r['fit'] for r in mine) / len(mine):.2f}  grounded "
+              f"{sum(r['grounded'] for r in mine)}/{len(mine)}  words {sum(r['words'] for r in mine) / len(mine):.0f}")
+    return rows
+
+
 if __name__ == "__main__":
-    if "--rejudge" in sys.argv:
+    if "--tones" in sys.argv:
+        tones(sys.argv[1])
+    elif "--rejudge" in sys.argv:
         rejudge(sys.argv[1])
     else:
         main(sys.argv[1] if len(sys.argv) > 1 else "run")

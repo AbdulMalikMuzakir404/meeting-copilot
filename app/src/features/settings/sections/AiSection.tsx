@@ -2,7 +2,7 @@ import { Check } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { send, type ClaudeStatus } from "../../../services/engine";
 import { t, type Key, type Lang } from "../../../shared/i18n";
-import { EFFORTS, MODELS, PUBLIC_BUILD, type Provider } from "../../../shared/config";
+import { EFFORTS, MODELS, PUBLIC_BUILD, TONES, type Provider } from "../../../shared/config";
 import { Field, OptionCard, Segmented, Select } from "../../../shared/ui";
 import { ApiKeyField } from "../widgets/ApiKeyField";
 import type { SectionProps } from "./types";
@@ -57,6 +57,10 @@ export function AiSection({ lang, s, set, update, claude }: SectionProps & { cla
         <Segmented value={s.advisor} onChange={(v) => set("advisor", v)}
                    options={[{ value: "off", label: t(lang, "advisorOff") }, { value: "study", label: t(lang, "advisorStudy") },
                              { value: "all", label: t(lang, "advisorAll") }]} />
+      </Field>
+      <Field title={t(lang, "tone")} desc={t(lang, "toneDesc")}>
+        <Select value={s.tone} ariaLabel={t(lang, "tone")} onChange={(v) => set("tone", v)}
+                options={TONES.map((x) => ({ value: x, label: t(lang, `tone_${x}` as Key), hint: t(lang, `toneHint_${x}` as Key) }))} />
       </Field>
       <Field title={t(lang, "speed")} desc={t(lang, `effortDesc_${effort}` as Key)}>
         <Segmented value={s.effort} onChange={(v) => set("effort", v)}

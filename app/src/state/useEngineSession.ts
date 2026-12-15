@@ -42,7 +42,7 @@ export function useEngineSession() {
     lastSettings.current = s;
     setPrivate(s.private_overlay).catch(() => {});
     // notices that still apply are sent again by this configure (keychain) or learn (knowledge, permissions)
-    setNotice((n) => (n?.code && STICKY.includes(n.code) ? null : n));
+    setNotice((n) => (n?.code && (learn ? STICKY : ["keychain"]).includes(n.code) ? null : n));
     try {
       await send("configure", { settings: engineSettings(s) });  // the Rust shell adds the API keys
     } catch {

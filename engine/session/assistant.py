@@ -21,6 +21,7 @@ class Assistant:
         self.glossary = ""      # helps speech recognition with names and terms
         self.user_skills = []   # the user's own skills, matched to each question
         self.same_language = True  # answer language "same as the question"
+        self.tone = "normal"  # answer mode, repeated next to each question (the system prompt has the full rule)
         self.advise = False        # let the AI consult the advisor on live answers (slower)
         self.stt_lock = threading.Lock()
         self.on_answered = None    # (question, answer) -> None, e.g. logged into the meeting being recorded
@@ -91,7 +92,8 @@ class Assistant:
 
         try:
             user = prompts.user_message(question, conv.history, bool(images), extra_text, typed,
-                                        match_skills(question, self.user_skills), self.same_language)
+                                        match_skills(question, self.user_skills), self.same_language,
+                                        self.tone)
             ans, usage = self.provider.ask(self.system, user, images=list(images), on_delta=on_delta,
                                            advise=self.advise)
         except Cancelled:

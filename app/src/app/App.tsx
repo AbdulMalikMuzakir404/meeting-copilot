@@ -51,7 +51,9 @@ export default function App() {
 
   const clearAll = useCallback(() => { clearAnswer(); clearShot(); attachments.clear(); }, [clearAnswer, clearShot, attachments.clear]);
   useEffect(() => {
-    const onKey = (ev: KeyboardEvent) => { if (ev.key === "Escape" && view.name === "overlay") clearAll(); };
+    const onKey = (ev: KeyboardEvent) => {  // defaultPrevented: the Esc closed a dropdown (the answer mode list)
+      if (ev.key === "Escape" && view.name === "overlay" && !ev.defaultPrevented) clearAll();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [view, clearAll]);
@@ -83,6 +85,7 @@ export default function App() {
                             onRunSetup={() => setView({ name: "onboarding" })} />;
     default:
       return <Overlay settings={settings} session={session} attachments={attachments} permissionsMissing={permissions.missing}
-                      meeting={meeting} onOpenSettings={() => setView({ name: "settings" })} onAction={onAction} />;
+                      meeting={meeting} onOpenSettings={() => setView({ name: "settings" })} onAction={onAction}
+                      onTone={(tone) => onSave({ ...settings, tone }, false, false)} />;
   }
 }

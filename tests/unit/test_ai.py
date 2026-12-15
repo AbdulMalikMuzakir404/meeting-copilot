@@ -11,6 +11,20 @@ def test_language_rule():
     assert "Indonesian" in prompts.language_rule("id")
 
 
+def test_answer_modes_set_the_register():
+    from engine.config import Settings
+    formal = prompts.system_prompt("notes", "material", "same", "full", "medium", (), "formal")
+    assert "FORMAL" in formal and '"nggak", "bikin", "dibersihin" are fine' not in formal
+    assert '"nggak", "bikin", "dibersihin" are fine' in prompts.system_prompt("n", "m", "same")  # default: normal
+    for tone, marker in [("informal", "INFORMAL"), ("technical", "TECHNICAL"), ("simple", "SIMPLE"),
+                         ("pitch", "PITCH"), ("interview", "INTERVIEW")]:
+        assert marker in prompts.general_prompt("same", "low", (), tone)
+    assert prompts.instructions("same", tone="bogus") == prompts.instructions("same")  # unknown -> normal
+    assert Settings.from_dict({}).tone == "normal" and Settings.from_dict({"tone": "pitch"}).tone == "pitch"
+    assert "Answer mode: PITCH" in prompts.user_message("q", [], False, tone="pitch")
+    assert "Answer mode" not in prompts.user_message("q", [], False)  # normal: nothing extra
+
+
 def test_claude_code_provider_uses_subscription_not_api_key(tmp_path, monkeypatch):
     fake, envlog = fake_claude(tmp_path)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-should-not-leak")

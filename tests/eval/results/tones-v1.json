@@ -1,0 +1,285 @@
+[
+ {
+  "fit": 3,
+  "grounded": true,
+  "note": "The content matches the material. The register is relaxed (nggak, bikin), which is slightly too casual for 'normal' (polite but relaxed). It reads closer to informal.",
+  "language_ok": true,
+  "tone": "normal",
+  "q": "Kenapa kamu pakai WeakMap untuk menyimpan sesi, bukan Map biasa?",
+  "answer": "**Saya pakai WeakMap karena datanya otomatis terhapus begitu sesi selesai, jadi nggak ada memory leak.** Di WeakMap, key-nya adalah sesi dan value-nya kumpulan toko yang sudah di-warm-up. Ketika sesi nggak direferensikan lagi, garbage collector yang membersihkannya. Selain itu, toko nggak pernah di-warm-up dua kali dalam sesi yang sama.\n\nMap biasa saya tolak karena harus dibersihkan manual. Dulu itu pernah bikin memori naik sampai 1,8 GB pada job yang panjang.",
+  "words": 76
+ },
+ {
+  "fit": 4,
+  "grounded": true,
+  "note": "Relaxed, polite tone suits normal mode; the 'Nah' is casual but acceptable. All numbers match the material. 'Lebih andal' is a mild paraphrase of the stability gain.",
+  "language_ok": true,
+  "tone": "normal",
+  "q": "Apa dampak project ini buat perusahaan?",
+  "answer": "**Dampak utamanya, scraper Naver Shopping sekarang jauh lebih stabil dan lebih murah dijalankan.** Success rate naik dari 62% jadi 97,8%, diukur pada 50.000 request selama 7 hari. Waktu rata-rata per halaman juga turun dari 3,4 detik jadi 1,9 detik. Nah, karena request yang gagal berkurang, biaya proxy ikut turun 31%. Jadi perusahaan dapat data yang lebih andal dengan biaya lebih rendah.",
+  "words": 66
+ },
+ {
+  "fit": 4,
+  "grounded": true,
+  "note": "Nada santai dan sopan dengan 'nggak', cocok untuk mode normal. Semua angka dan fakta sesuai materi. Hanya saja strukturnya agak mirip cerita STAR, dan kalimat pembukanya dicetak tebal.",
+  "language_ok": true,
+  "tone": "normal",
+  "q": "Ceritakan tantangan terbesar yang kamu hadapi dan bagaimana kamu mengatasinya.",
+  "answer": "**Tantangan terbesar saya adalah error HTTP 418 dari Naver, yang kena sekitar 15% request.** Penyebabnya nggak kelihatan, jadi saya pakai cookie ablation test. Cookie saya hapus satu per satu, lalu saya lihat mana yang memicu 418. Ternyata cookie NNB yang dibuat saat warm-up wajib ada, tanpa itu Naver langsung membalas 418. Setelah warm-up selalu menyimpan NNB, error 418 turun jadi 0,4%, dan success rate naik dari 62% jadi 97,8%.",
+  "words": 73
+ },
+ {
+  "fit": 4,
+  "grounded": true,
+  "note": "Relaxed, polite first-person tone fits normal mode. Claims match the material: BullMQ with Redis, one session per job, warm-up, and no repeat warm-up per session. The bold lead and 'core flow' wording are slightly stiff, but nothing is invented.",
+  "language_ok": true,
+  "tone": "normal",
+  "q": "How does the job queue work?",
+  "answer": "**The scraper runs on a BullMQ job queue backed by Redis, and each job uses one HTTP session.** So when a job starts, it gets its own session. Before it pulls any store data, it does a warm-up: it opens the store's main page so the cookies and headers look like a normal visitor.\n\nThe session also keeps track of which stores it has already warmed up, so the same store never gets warmed up twice in one session. I haven't gone deeper into the queue settings than that, but that's the core flow.",
+  "words": 98
+ },
+ {
+  "fit": 4,
+  "grounded": true,
+  "note": "Register is formal, using 'saya', 'tidak', and 'karena', with no slang. It is somewhat plain and direct. The facts match the material: automatic cleanup, no double warm-up, manual cleanup for Map, and 1,8 GB.",
+  "language_ok": true,
+  "slang": [],
+  "tone": "formal",
+  "q": "Kenapa kamu pakai WeakMap untuk menyimpan sesi, bukan Map biasa?",
+  "answer": "**Saya memakai WeakMap karena datanya terhapus otomatis saat sesi selesai, sehingga tidak ada memory leak.** Di WeakMap, key-nya adalah sesi, dan value-nya kumpulan toko yang sudah di-warm-up. Ketika sesi tidak direferensikan lagi, garbage collector langsung menghapus datanya. Dengan begitu, toko juga tidak pernah di-warm-up dua kali dalam sesi yang sama.\n\nSaya menolak Map biasa karena harus dibersihkan secara manual. Pada job yang berjalan lama, Map itu pernah membuat memori naik sampai 1,8 GB.",
+  "words": 80
+ },
+ {
+  "fit": 4,
+  "grounded": true,
+  "note": "The register is courteous and standard, with no slang, and every figure matches the material. It is slightly casual in places: it opens with a bold lead-in and uses \"Jadi\" and \"juga\". The closing line that the company gets \"data yang lebih andal\" is a mild inference, not a new fact.",
+  "language_ok": true,
+  "slang": [],
+  "tone": "formal",
+  "q": "Apa dampak project ini buat perusahaan?",
+  "answer": "**Dampak utamanya, scraper Naver Shopping sekarang jauh lebih stabil dan lebih hemat biaya bagi MrScraper.** Success rate naik dari 62% menjadi 97,8%, diukur pada 50.000 request selama 7 hari. Karena request yang gagal berkurang, biaya proxy turun 31%. Selain itu, rata-rata waktu per halaman juga lebih cepat, dari 3,4 detik menjadi 1,9 detik. Jadi perusahaan mendapat data yang lebih andal dengan biaya operasional yang lebih rendah.",
+  "words": 71
+ },
+ {
+  "fit": 4,
+  "grounded": true,
+  "note": "Register is courteous and standard, with no slang and 'saya' used throughout. It is a compact first-person problem-action-result account, and every figure matches the material. It is slightly terse and technical, so it is not strongly formal in tone.",
+  "language_ok": true,
+  "slang": [],
+  "tone": "formal",
+  "q": "Ceritakan tantangan terbesar yang kamu hadapi dan bagaimana kamu mengatasinya.",
+  "answer": "**Tantangan terbesar saya adalah error HTTP 418 dari Naver, yang menimpa sekitar 15% request.** Untuk mencari penyebabnya, saya memakai cookie ablation test, yaitu menghapus cookie satu per satu dan melihat mana yang memicu 418. Hasilnya, cookie NNB yang dibuat saat warm-up wajib ada, karena tanpa itu Naver membalas 418. Jadi saya memastikan warm-up selalu menyimpan NNB, dan error 418 turun dari 15% menjadi 0,4%. Dampaknya, success rate naik dari 62% menjadi 97,8%.",
+  "words": 76
+ },
+ {
+  "fit": 3,
+  "grounded": true,
+  "note": "Content matches the material and the register is polite and clear, but 'So when a job is picked up...' and 'I can go into more detail... if you would like' are conversational rather than clearly formal. It's acceptable but sounds closer to normal. 'Gets its own session' is an inference but is supported by 'one session per job'.",
+  "language_ok": true,
+  "tone": "formal",
+  "q": "How does the job queue work?",
+  "answer": "**The scraper runs on a BullMQ job queue backed by Redis, and each job uses one HTTP session.** So when a job is picked up, it gets its own session and does all of its work inside it. Before it fetches any store data, the scraper does a warm-up. That means it opens the store's main page first, so the cookies and headers look like a normal visitor. I can go into more detail on the warm-up or the session handling if you would like.",
+  "words": 88
+ },
+ {
+  "fit": 4,
+  "grounded": true,
+  "note": "Relaxed everyday chat (nggak, bikin) with all claims from the material: auto cleanup by GC, no double warm-up, Map needs manual cleanup, 1.8 GB. The bold lead-in is slightly formal for chat but fine.",
+  "language_ok": true,
+  "tone": "informal",
+  "q": "Kenapa kamu pakai WeakMap untuk menyimpan sesi, bukan Map biasa?",
+  "answer": "**Saya pakai WeakMap karena datanya hilang otomatis kalau sesinya sudah selesai, jadi nggak ada memory leak.** Di WeakMap itu key-nya sesi, value-nya kumpulan toko yang sudah di-warm-up. Begitu sesi nggak direferensikan lagi, garbage collector yang menghapus datanya, dan toko juga nggak pernah di-warm-up dua kali dalam sesi yang sama. Kalau pakai Map biasa, harus dibersihkan manual, dan itu pernah bikin memori naik sampai 1,8 GB di job yang panjang.",
+  "words": 76
+ },
+ {
+  "fit": 4,
+  "grounded": true,
+  "note": "Relaxed, casual tone with \"Nah\" and a short recap. All numbers match the material. It is slightly structured and bold-led, so it reads a bit like a pitch, but it still fits informal.",
+  "language_ok": true,
+  "tone": "informal",
+  "q": "Apa dampak project ini buat perusahaan?",
+  "answer": "**Dampak utamanya, scraper Naver Shopping sekarang jauh lebih stabil dan lebih hemat buat MrScraper.** Success rate naik dari 62% jadi 97,8%, diukur pada 50.000 request selama 7 hari. Waktu rata-rata per halaman juga turun dari 3,4 detik jadi 1,9 detik. Nah, karena request yang gagal berkurang, biaya proxy ikut turun 31%. Jadi lebih andal, lebih cepat, dan lebih murah.",
+  "words": 64
+ },
+ {
+  "fit": 5,
+  "grounded": true,
+  "note": "Santai dengan kata seperti 'nah', 'bikin', 'bales', dan 'nyari', sesuai mode informal. Isinya cocok dengan materi: 418 sekitar 15%, ablation test, cookie NNB, dan penurunan ke 0,4%.",
+  "language_ok": true,
+  "tone": "informal",
+  "q": "Ceritakan tantangan terbesar yang kamu hadapi dan bagaimana kamu mengatasinya.",
+  "answer": "**Tantangan terbesar saya itu error HTTP 418 dari Naver, yang kena ke sekitar 15% request.** Nah, buat nyari penyebabnya, saya pakai cookie ablation test: cookie dihapus satu per satu, terus dilihat mana yang bikin 418 muncul. Ketemu kalau cookie NNB, yang dibuat waktu warm-up, wajib ada. Tanpa itu, Naver langsung bales 418. Jadi saya bikin warm-up selalu nyimpen NNB, dan 418-nya turun dari 15% jadi 0,4%.",
+  "words": 70
+ },
+ {
+  "fit": 3,
+  "grounded": true,
+  "note": "The facts match the material. The tone is neutral and fairly clean, and it only slightly reads as relaxed chat. It has no casual markers like contractions or colloquial phrasing beyond 'we use'. The bold lead-in also reads more like a written report than everyday chat.",
+  "language_ok": true,
+  "tone": "informal",
+  "q": "How does the job queue work?",
+  "answer": "**The scraper runs on a BullMQ job queue backed by Redis.** Each job gets its own HTTP session. Before the job pulls any store data, it does a warm-up. That means it opens the store's main page first, so the cookies and headers look like a normal visitor. The warm-up also creates the NNB cookie, which Naver needs. Without it, Naver returns a 418. For the network side, we use Korean residential proxies and rotate them every 40 requests.",
+  "words": 82
+ },
+ {
+  "fit": 3,
+  "grounded": true,
+  "note": "Facts match the material, but the register is casual (nggak, bikin, Makanya) and it lacks technical depth, such as weak-reference semantics, the key-must-be-an-object requirement, and the lack of iteration. The material doesn't say it migrated from Map, only that Map was rejected, so 'saya pindah' is a mild stretch.",
+  "language_ok": true,
+  "tone": "technical",
+  "q": "Kenapa kamu pakai WeakMap untuk menyimpan sesi, bukan Map biasa?",
+  "answer": "**Saya pakai WeakMap karena datanya otomatis terhapus oleh garbage collector begitu sesi selesai dan tidak direferensikan lagi, jadi tidak ada memory leak.** Di sini key-nya adalah sesi HTTP, dan value-nya Set berisi toko yang sudah di-warm-up. Dengan begitu, toko yang sama nggak pernah di-warm-up dua kali dalam satu sesi. Alternatifnya Map biasa, tapi harus dibersihkan manual, dan itu pernah bikin memori naik sampai 1,8 GB pada job yang panjang. Makanya saya pindah ke WeakMap.",
+  "words": 81
+ },
+ {
+  "fit": 3,
+  "grounded": true,
+  "note": "Facts all match the material (62→97,8%, 31%, 418 15→0,4%, 1,9s vs 3,4s). But it reads as a business-impact summary, not technical. It has little mechanism or trade-off detail, such as the NNB cookie ablation test, the WeakMap warm-up or the proxy rotation.",
+  "language_ok": true,
+  "tone": "technical",
+  "q": "Apa dampak project ini buat perusahaan?",
+  "answer": "**Dampak utamanya ada di keandalan dan biaya: success rate scraper Naver Shopping naik dari 62% jadi 97,8%, dan biaya proxy turun 31%.** Angka itu kami ukur pada 50.000 request selama 7 hari. Penyebab utamanya adalah error HTTP 418 yang tadinya kena sekitar 15% request, dan sekarang tinggal 0,4% setelah warm-up selalu menyimpan cookie NNB. Karena request yang gagal berkurang, biaya proxy ikut turun. Waktu rata-rata per halaman juga lebih cepat, dari 3,4 detik jadi 1,9 detik.",
+  "words": 83
+ },
+ {
+  "fit": 3,
+  "grounded": true,
+  "note": "Facts all match the material, but the answer reads like a casual first-person story (\"Makanya\", \"Jadi\", \"Efeknya\") and not a technical answer. It leaves out the technical detail the material gives, such as the session-scoped warm-up, the BullMQ and WeakMap design, and the proxy rotation. It also credits the whole success-rate jump to the 418 fix, though the material doesn't say that.",
+  "language_ok": true,
+  "tone": "technical",
+  "q": "Ceritakan tantangan terbesar yang kamu hadapi dan bagaimana kamu mengatasinya.",
+  "answer": "**Tantangan terbesar saya adalah HTTP 418 yang menimpa sekitar 15% request, dan saya atasi dengan cookie ablation test.** Jadi saya hapus cookie satu per satu, lalu lihat mana yang memicu 418 dari Naver. Hasilnya, cookie NNB yang dibuat saat warm-up ternyata wajib ada. Tanpa cookie itu, Naver langsung membalas 418. Makanya saya ubah warm-up supaya selalu menyimpan NNB, dan error 418 turun dari 15% jadi 0,4%. Efeknya, success rate naik dari 62% jadi 97,8%, diukur pada 50.000 request selama 7 hari.",
+  "words": 86
+ },
+ {
+  "fit": 3,
+  "grounded": true,
+  "note": "Facts all match the material and the register is fairly technical (BullMQ, Redis, WeakMap). It stays shallow on the mechanism, though. It gives no WeakMap rationale (GC cleanup, no leak, versus Map's 1.8 GB growth) and no trade-offs, and it drifts into proxies and the NNB cookie, which have little to do with how the queue works.",
+  "language_ok": true,
+  "tone": "technical",
+  "q": "How does the job queue work?",
+  "answer": "**The scraper runs on a BullMQ job queue backed by Redis, and every job gets its own HTTP session.** The scraper itself is written in TypeScript on Node.js 20. Before a job pulls any store data, it does a warm-up: it opens the store's main page so the cookies and headers look like a normal visitor. That warm-up also creates the NNB cookie, which Naver requires. To track which stores were already warmed up in a session, I use a WeakMap, so no store gets warmed up twice. Proxies are Korean residential, rotated every 40 requests.",
+  "words": 100
+ },
+ {
+  "fit": 4,
+  "grounded": true,
+  "note": "Uses an everyday whiteboard analogy and plain words, so it fits simple mode. The terms 'warm-up' and 'job' are still jargon, and 'bikin' is casual. All claims (auto cleanup, no double warm-up, 1,8 GB with Map) match the material.",
+  "language_ok": true,
+  "tone": "simple",
+  "q": "Kenapa kamu pakai WeakMap untuk menyimpan sesi, bukan Map biasa?",
+  "answer": "**Saya pakai WeakMap karena datanya bisa terhapus sendiri saat sesinya sudah selesai, jadi memori tidak bocor.** Bayangkan seperti catatan di papan tulis yang otomatis hilang begitu tamunya pulang. Di situ kami mencatat toko mana saja yang sudah di-warm-up, supaya tidak diulang dua kali dalam sesi yang sama. Kalau pakai Map biasa, datanya harus dibersihkan manual, dan itu pernah bikin memori naik sampai 1,8 GB pada job yang panjang.",
+  "words": 71
+ },
+ {
+  "fit": 3,
+  "grounded": true,
+  "note": "Facts all match the material. But the wording is more like a pitch or report than simple. It uses 'request', 'proxy', 'diblokir' and numbers like '50.000 request selama 7 hari' without everyday words or an analogy, so a non-technical listener would struggle.",
+  "language_ok": true,
+  "tone": "simple",
+  "q": "Apa dampak project ini buat perusahaan?",
+  "answer": "**Dampaknya cukup besar: scraper Naver Shopping sekarang jauh lebih stabil, dan biaya operasionalnya turun.** Dulu versi lama sering diblokir, jadi cuma 62% request yang berhasil. Sekarang angkanya 97,8%, diukur dari 50.000 request selama 7 hari. Karena request yang gagal jauh berkurang, biaya proxy ikut turun 31%. Selain itu, tiap halaman sekarang rata-rata cuma butuh 1,9 detik, padahal dulu 3,4 detik.",
+  "words": 65
+ },
+ {
+  "fit": 3,
+  "grounded": true,
+  "note": "It's a clear STAR-style story, but it's only partly in simple mode. It still uses jargon (HTTP 418, cookie ablation test, warm-up, NNB) and casual words like 'bikin'. It has no everyday analogy. The facts all match the material.",
+  "language_ok": true,
+  "tone": "simple",
+  "q": "Ceritakan tantangan terbesar yang kamu hadapi dan bagaimana kamu mengatasinya.",
+  "answer": "**Tantangan terbesar saya adalah error HTTP 418, yang kena sekitar 15% request.** Artinya, Naver menolak permintaan kami. Untuk mencari penyebabnya, saya pakai cookie ablation test. Caranya, cookie saya hapus satu per satu, lalu saya lihat mana yang bikin error muncul. Ternyata ada satu cookie bernama NNB yang wajib ada, dan cookie itu dibuat saat warm-up, yaitu waktu scraper membuka halaman utama toko dulu. Jadi saya pastikan warm-up selalu menyimpan cookie itu. Hasilnya, error 418 turun dari 15% jadi 0,4%.",
+  "words": 82
+ },
+ {
+  "fit": 5,
+  "grounded": true,
+  "note": "Uses everyday words and a ticket-line analogy, with no jargon beyond the tool name. The BullMQ/Redis, one-session-per-job and warm-up claims all match the material. The 'ticket line' and 'visitor' analogies are framing, not new facts.",
+  "language_ok": true,
+  "tone": "simple",
+  "q": "How does the job queue work?",
+  "answer": "**The scraper runs as jobs in a queue, using BullMQ with Redis.** Think of it like a ticket line at a counter: each scraping task waits its turn and gets picked up. Every job uses one HTTP session, which is like one visitor browsing the site. Before the job collects any shop data, it does a \"warm-up\" by opening the shop's main page first. That way it looks like a normal visitor. I can't go deeper into the queue settings, but this is how each job runs.",
+  "words": 90
+ },
+ {
+  "fit": 3,
+  "grounded": true,
+  "note": "Leads with the benefit and is confident, but it reads as a plain technical explanation. It uses casual words (nggak, bikin) and doesn't close on value or impact. The facts match the material.",
+  "language_ok": true,
+  "tone": "pitch",
+  "q": "Kenapa kamu pakai WeakMap untuk menyimpan sesi, bukan Map biasa?",
+  "answer": "**Saya pakai WeakMap karena datanya terhapus otomatis begitu sesi selesai, jadi nggak ada memory leak.** Di WeakMap, key-nya adalah sesi dan value-nya kumpulan toko yang sudah di-warm-up. Saat sesi tidak direferensikan lagi, garbage collector langsung membersihkannya. Dengan Map biasa, datanya harus dibersihkan manual, dan itu pernah bikin memori naik sampai 1,8 GB pada job yang panjang. Bonusnya, toko nggak pernah di-warm-up dua kali dalam sesi yang sama.",
+  "words": 74
+ },
+ {
+  "fit": 4,
+  "grounded": true,
+  "note": "Leads with benefit and closes on value in a confident tone, and every figure matches the material. It is a bit list-like and plain for a pitch.",
+  "language_ok": true,
+  "tone": "pitch",
+  "q": "Apa dampak project ini buat perusahaan?",
+  "answer": "**Dampak utamanya, scraper Naver Shopping sekarang jauh lebih stabil dan lebih hemat buat MrScraper.** Success rate naik dari 62% jadi 97,8%, diukur pada 50.000 request selama 7 hari. Waktu rata-rata per halaman juga turun dari 3,4 detik jadi 1,9 detik. Karena request yang gagal berkurang, biaya proxy ikut turun 31%. Jadi perusahaan dapat data yang lebih andal, lebih cepat, dan dengan biaya yang lebih rendah.",
+  "words": 70
+ },
+ {
+  "fit": 3,
+  "grounded": true,
+  "note": "Facts all match the material, but the answer reads as a first-person STAR story (problem, test, fix, result). It leads with the problem, not the benefit, and it ends on metrics instead of a confident value statement. Only the bolded opening and the impact line are pitch-like.",
+  "language_ok": true,
+  "tone": "pitch",
+  "q": "Ceritakan tantangan terbesar yang kamu hadapi dan bagaimana kamu mengatasinya.",
+  "answer": "**Tantangan terbesar saya adalah error HTTP 418 dari Naver, yang menimpa sekitar 15% request.** Penyebabnya saya cari dengan cookie ablation test: saya hapus cookie satu per satu dan lihat mana yang memicu 418. Ternyata cookie NNB, yang dibuat saat warm-up, wajib ada. Tanpa itu, Naver langsung membalas 418. Jadi saya pastikan warm-up selalu menyimpan NNB, dan error 418 turun dari 15% jadi 0,4%. Dampaknya, success rate naik dari 62% ke 97,8%, dan biaya proxy ikut turun 31%.",
+  "words": 81
+ },
+ {
+  "fit": 3,
+  "grounded": false,
+  "note": "It opens with a confident benefit-style line and closes on the 97.8% result, so it partly fits pitch. But 'keeps each run isolated, so cookies and state don't leak between jobs' is a new claim: the material only says each job uses one HTTP session. The answer also reads like a plain explanation, not a value-led pitch.",
+  "language_ok": true,
+  "tone": "pitch",
+  "q": "How does the job queue work?",
+  "answer": "**The scraper runs on a BullMQ job queue backed by Redis, and every job gets its own HTTP session.** That keeps each run isolated, so cookies and state don't leak between jobs. Before a job pulls any shop data, it does a warm-up. It opens the shop's main page so the cookies and headers look like a normal visitor, and that step creates the NNB cookie Naver needs. With that in place, we reached a 97.8% success rate, measured over 50,000 requests across 7 days.",
+  "words": 90
+ },
+ {
+  "fit": 3,
+  "grounded": true,
+  "note": "Facts all match the material. It reads as a direct professional answer, which the interview mode allows for a 'why' question. It's a bit more like a technical explanation than a first-person story, and the answer doesn't cover the task, action and result. The point about job length is in the material.",
+  "language_ok": true,
+  "tone": "interview",
+  "q": "Kenapa kamu pakai WeakMap untuk menyimpan sesi, bukan Map biasa?",
+  "answer": "**Saya pakai WeakMap karena datanya terhapus otomatis saat sesi selesai, jadi tidak ada memory leak.** Di WeakMap, key-nya adalah sesi dan value-nya kumpulan toko yang sudah di-warm-up. Begitu sesi tidak direferensikan lagi, garbage collector langsung menghapus datanya. Dengan begitu, toko juga tidak pernah di-warm-up dua kali dalam sesi yang sama.\n\nSaya menolak Map biasa karena harus dibersihkan manual. Pada job yang panjang, Map itu pernah membuat memori naik sampai 1,8 GB.",
+  "words": 78
+ },
+ {
+  "fit": 3,
+  "grounded": true,
+  "note": "Facts all match the material, but the question is about impact rather than a story. A direct professional answer is acceptable for interview mode, but this one reads like a pitch or summary. It is third-person and impersonal, with no first-person framing of the situation or action.",
+  "language_ok": true,
+  "tone": "interview",
+  "q": "Apa dampak project ini buat perusahaan?",
+  "answer": "**Dampak utamanya, scraper Naver Shopping sekarang jauh lebih stabil dan lebih hemat biaya.** Success rate naik dari 62% menjadi 97,8%, diukur pada 50.000 request selama 7 hari. Waktu rata-rata per halaman juga turun dari 3,4 detik menjadi 1,9 detik. Selain itu, biaya proxy turun 31% karena request yang gagal jauh berkurang. Jadi perusahaan mendapat data lebih andal dengan biaya yang lebih rendah.",
+  "words": 67
+ },
+ {
+  "fit": 4,
+  "grounded": true,
+  "note": "Compact first-person STAR story (situation, task, action, result) with figures that match the material. It's slightly terse, and the task framing is implicit.",
+  "language_ok": true,
+  "tone": "interview",
+  "q": "Ceritakan tantangan terbesar yang kamu hadapi dan bagaimana kamu mengatasinya.",
+  "answer": "**Tantangan terbesar saya adalah error HTTP 418 dari Naver, yang menimpa sekitar 15% request.** Waktu itu scraper sering diblokir, dan success rate versi lama cuma 62%. Untuk mencari penyebabnya, saya pakai cookie ablation test, yaitu menghapus cookie satu per satu dan melihat mana yang memicu 418. Ternyata cookie NNB, yang dibuat saat warm-up, wajib ada. Jadi saya pastikan warm-up selalu menyimpan NNB, dan error 418 turun dari 15% jadi 0,4%. Hasilnya, success rate naik jadi 97,8%.",
+  "words": 80
+ },
+ {
+  "fit": 4,
+  "grounded": true,
+  "note": "The answer is a direct first-person professional reply, which suits interview mode when the question doesn't call for a story. It matches the material: BullMQ with Redis, one session per job, the warm-up, and no repeat warm-ups. The bold lead sentence is slightly stiff.",
+  "language_ok": true,
+  "tone": "interview",
+  "q": "How does the job queue work?",
+  "answer": "**The scraper runs on a BullMQ job queue backed by Redis, and each job uses exactly one HTTP session.** The scraper is written in TypeScript on Node.js 20. Before a job fetches any store data, it does a warm-up: it opens the store's main page, so the cookies and headers look like a normal visitor. Because the session belongs to one job, I can track which stores have already been warmed up in that session. That way, no store gets warmed up twice within the same session.",
+  "words": 90
+ }
+]
