@@ -12,6 +12,7 @@ IMAGE_ATTACHED, SCREENSHOT_REQUEST = "image_attached", "screenshot_request"
 AI_TEST, DIAGNOSTICS = "ai_test", "diagnostics"
 SKILLS = "skills"
 MEETING, TRANSCRIPT, MEETINGS = "meeting", "transcript", "meetings"
+SESSIONS, SESSION = "sessions", "session"
 
 # status states
 STARTING, LOADING, LEARNING, READY, RECORDING, PROCESSING = "starting", "loading", "learning", "ready", "recording", "processing"

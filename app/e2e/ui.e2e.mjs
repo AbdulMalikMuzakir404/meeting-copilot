@@ -505,6 +505,74 @@ await test("Settings → AI lists the answer modes", async () => {
   await page.getByRole("button", { name: /Back|Close|Done/ }).first().click();
   await page.locator(".tone-select").waitFor();
 });
+const SESS = [
+  { id: "20261215T140200-000001", started: new Date().toISOString(), title: "Kenapa pakai WeakMap untuk menyimpan session Naver di worker yang berjalan lama?", count: 2, meeting: false, active: true },
+  { id: "20261215T092100-000001", started: "2026-12-15T09:21:00", title: "Sprint demo: apa dampak project ini buat perusahaan dan tim scraping kita", count: 3, meeting: true, active: false },
+  { id: "20261214T194000-000001", started: "2026-12-14T19:40:00", title: "Interview", count: 1, meeting: false, active: false },
+];
+await test("session chip: lists sessions, starts a new one, Esc keeps the answer", async () => {
+  await emit({ event: "sessions", sessions: SESS, active: SESS[0].id });
+  await page.waitForTimeout(100);
+  const trigger = page.locator(".session-select .select-trigger");
+  expect(/Session \d\d\.\d\d/.test(await trigger.textContent()), "chip shows the active session's time");
+  await reset();
+  await trigger.click();
+  await page.keyboard.press("Escape");
+  expect((await sent("cancel")).length === 0, "Esc on the list does not cancel the answer");
+  await trigger.click();
+  expect((await page.getByRole("option").count()) === 4, "new + three sessions");
+  await shot("overlay-sessions");
+  const box = await page.locator(".session-select .select-pop").boundingBox();
+  expect(box && box.x >= 0 && box.x + box.width <= 600, "list stays inside the window");
+  await page.getByRole("option", { name: /New session/ }).click();
+  await page.waitForTimeout(100);
+  expect((await sent("session_new")).length === 1, "session_new sent");
+});
+await test("session drawer: read an old session, continue it, delete with a second click", async () => {
+  await reset();
+  await page.locator(".session-select .select-trigger").click();
+  await page.getByRole("option", { name: /Sprint demo/ }).click();
+  await page.waitForTimeout(100);
+  expect((await sent("session_get")).at(-1)?.id === SESS[1].id, "asks the engine for that session");
+  const long = "**Karena WeakMap melepas session yang sudah tidak dipakai.** " + "x".repeat(400);
+  await emit({ event: "session", session: { id: SESS[1].id, started: SESS[1].started, title: SESS[1].title, meeting: true,
+    qa: [{ q: "Kenapa pakai WeakMap?", a: long, at: "" }, { q: "Dampaknya?", a: "Lebih hemat memori.\n- poin", at: "" }] } });
+  await page.locator(".session-drawer").waitFor();
+  expect((await page.locator(".session-qa").count()) === 2, "both answers shown");
+  const d = await page.locator(".session-drawer").boundingBox();
+  expect(d.x >= 0 && d.x + d.width <= 600, "long answers stay inside the window");
+  await shot("overlay-session-drawer");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForTimeout(100);
+  expect((await sent("session_resume")).at(-1)?.id === SESS[1].id, "continue sends session_resume");
+  await page.getByRole("button", { name: "Delete" }).click();
+  expect((await sent("session_delete")).length === 0, "first click only asks");
+  await page.getByRole("button", { name: "Delete?" }).click();
+  await page.waitForTimeout(100);
+  expect((await sent("session_delete")).at(-1)?.id === SESS[1].id, "second click deletes");
+  await emit({ event: "sessions", sessions: [SESS[0], SESS[2]], active: SESS[0].id });
+  await page.waitForTimeout(100);
+  expect((await page.locator(".session-drawer").count()) === 0, "a deleted session's drawer closes");
+});
+await test("session drawer: the active session has no Continue, and closes with ✕", async () => {
+  await page.locator(".session-select .select-trigger").click();
+  await page.getByRole("option", { name: /^Session/ }).click();
+  await emit({ event: "session", session: { id: SESS[0].id, started: SESS[0].started, title: "", meeting: false, qa: [] } });
+  await page.locator(".session-drawer").waitFor();
+  expect((await page.getByRole("button", { name: "Continue" }).count()) === 0, "no Continue on the active session");
+  expect((await page.locator(".session-drawer .muted").count()) === 1, "empty session explained");
+  await page.locator(".session-drawer .icon-btn[aria-label='Close']").click();
+  expect((await page.locator(".session-drawer").count()) === 0, "✕ closes the drawer");
+  await emit({ event: "session", session: { id: SESS[0].id, started: SESS[0].started, title: "", meeting: false, qa: [] } });
+  await page.waitForTimeout(100);
+  expect((await page.locator(".session-drawer").count()) === 0, "a late reply does not reopen a closed drawer");
+  await page.locator(".session-select .select-trigger").click();
+  await page.getByRole("option", { name: /Interview/ }).click();
+  await emit({ event: "session", session: { id: SESS[2].id, started: SESS[2].started, title: "Interview", meeting: false, qa: [{ q: "a", a: "b", at: "" }] } });
+  await page.locator(".session-drawer").waitFor();
+  await page.keyboard.press("Escape");
+  expect((await page.locator(".session-drawer").count()) === 0, "Esc closes the drawer too");
+});
 await test("a quick click on the hold button always sends release", async () => {
   await reset();
   const box = await page.locator(".hold-btn").boundingBox();
@@ -630,7 +698,7 @@ await test("Record → timer, consent reminder, live transcript; Stop → saving
   await reset();
   await page.getByRole("button", { name: "Record" }).click();
   expect((await sent("meeting_start")).length === 1, "meeting_start sent");
-  await emit({ event: "meeting", state: "recording", path: "/m/2026-12-15 10.00 – Meeting", started: "2026-12-15T10:00:00" });
+  await emit({ event: "meeting", state: "recording", path: "/m/2026-12-15 10.00 – Meeting", started: new Date().toISOString() });
   await page.locator(".record-btn.on .rec-dot").waitFor();
   await page.locator(".statusbar", { hasText: "let the participants know" }).waitFor();
   await page.locator(".transcript", { hasText: "Listening" }).waitFor();

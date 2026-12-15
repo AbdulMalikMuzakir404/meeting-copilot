@@ -2,6 +2,7 @@
 The server layer only talks to this class; nothing here knows about JSON or stdout."""
 import contextlib
 import os
+import tempfile
 import threading
 from dataclasses import asdict
 from pathlib import Path
@@ -18,7 +19,7 @@ from .knowledge import StudyCache, estimate_tokens, knowledge_files
 from .capture import make_microphone
 from .meeting import list_meetings, speaking_stats, unfinished_meetings
 from .meeting.coach import stats_markdown
-from .session import Assistant, LiveInput, MeetingRecorder
+from .session import Assistant, LiveInput, MeetingRecorder, Sessions
 from .session.meeting import retranscribe
 from .skills import load_skills
 from .speech import STT, read_wav
@@ -69,6 +70,11 @@ class Engine:
                                        realtime=not testing)
         self.live.also_audio = self.meeting.feed_others
         self.assistant.on_answered = self._answered_during_meeting
+        # the app's own smoke test must not leave its questions in the user's session list
+        self._tmp = tempfile.TemporaryDirectory() if os.environ.get("MEETING_COPILOT_TEST_FOLDER") == "1" else None
+        self.sessions = Sessions(self._tmp.name if self._tmp else data_dir() / "sessions", emit)
+        self.assistant.conversation.on_record = self.sessions.record
+        self.assistant.on_idle = self._idle
         self.recovered = False
         self._system_lock = threading.Lock()  # the system prompt is rebuilt from the worker and the summary thread
         self._finishing, self._finishing_lock = 0, threading.Lock()  # meetings being summarized right now
@@ -231,8 +237,38 @@ class Engine:
         s = self.settings
         lang = "id" if s.answer_language == "id" or (s.answer_language in ("", "same") and s.meeting_language == "id") \
             else "en"
-        return self.meeting.start(folder or s.meetings_folder, lang, s.save_audio, s.live_transcript,
-                                  {"follow_up": s.follow_up, "speaking_coach": s.speaking_coach})
+        started = self.meeting.start(folder or s.meetings_folder, lang, s.save_audio, s.live_transcript,
+                                     {"follow_up": s.follow_up, "speaking_coach": s.speaking_coach})
+        self.new_session(meeting=True, cancel=False)  # each recorded meeting gets its own conversation
+        return started
+
+    # -- sessions: one conversation scope per meeting ----------------------------------------------------
+    def new_session(self, meeting=False, cancel=True):
+        """Follow-ups never reach into another meeting. cancel=True (the user's choice) also stops an answer;
+        a recording that starts lets a running answer finish, and that answer opens the meeting's session."""
+        if cancel:
+            self.stop_answers()
+        self.assistant.conversation.reset(cancel=cancel, then=lambda: self.sessions.new(meeting))
+
+    def resume_session(self, sid):
+        """Continue a saved session: its last answers become the follow-up memory again."""
+        self.stop_answers()
+        self.assistant.conversation.reset(then=lambda: [(x["q"], x["a"]) for x in self.sessions.resume(sid)][-4:])
+
+    def delete_session(self, sid):
+        if sid != self.sessions.active["id"]:
+            self.sessions.delete(sid)
+            return
+        self.stop_answers()  # deleted together with starting the next one: a late answer cannot bring it back
+
+        def replace():
+            self.sessions.delete(sid)
+            self.sessions.new()
+        self.assistant.conversation.reset(then=replace)
+
+    def _idle(self):
+        if self.meeting.session is None:  # a long recording stays one session, however quiet
+            self.new_session(cancel=False)
 
     def meeting_stop(self):
         """Stop recording now. Finishing the transcript and summarizing run on their own thread (a minute or so),

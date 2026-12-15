@@ -24,7 +24,7 @@ Three parts in one repository, talking over one small contract:
 | `capture/` | platform audio + global hotkeys (`base.Capture`; `mac.py`) | config, events |
 | `skills/` | Agent Skills (`SKILL.md`): built-in answering + meeting skills, the user's own skills folder, matching | — |
 | `meeting/` | recording building blocks: `segment.py` (energy VAD), `echo.py` (acoustic + text echo filter), `store.py` (meeting folder, live transcript, audio, recovery), `coach.py` (speaking stats) | — |
-| `session/` | one meeting: `Conversation`, `UsageMeter`, `Assistant` (answering), `LiveInput` (hold-to-talk, screenshot) | leaves |
+| `session/` | one meeting: `Conversation`, `Sessions` (saved conversations), `UsageMeter`, `Assistant` (answering), `LiveInput` (hold-to-talk, screenshot) | leaves |
 | `engine.py` | `Engine` facade: wires settings → provider/STT → knowledge → session | everything above |
 | `server/` | transport only: `protocol.py` (JSON lines), `worker.py` (job queue), `commands.py` (registry) | `engine`, `events`, `errors`, `logs` |
 
@@ -130,6 +130,17 @@ computes coach stats, encodes `audio.m4a` (left me, right others) and renames th
 `meta.json` stays `recording` until then, so a quit or crash is finished on the next launch. Saved summaries are
 added to the system prompt as PAST MEETINGS when `meeting_memory` is on.
 Commands: `meeting_start` / `meeting_stop` / `meetings_list`; events `meeting{state}`, `transcript`, `meetings`.
+
+## Sessions
+
+The follow-up memory (`Conversation`, last 4 Q&A) belongs to one session, so one meeting's questions never reach
+the next. A new session starts at launch, when a recording starts, when the user picks "New session", and when a
+question comes after 30 minutes without one. `session/sessions.py` saves each session with an answer as
+`<data>/sessions/<id>.json` (newest 100 kept). Continuing a session puts its last 4 Q&A back. A switch cancels a
+running answer first, and `Conversation.record` checks the turn under its lock, so an answer never lands in the
+wrong session. Commands: `sessions_list` / `session_get{id}` / `session_new` / `session_resume{id}` /
+`session_delete{id}`; events `sessions{sessions,active}`, `session{session}`. UI: a chip in the top bar lists
+them, and a drawer in the overlay shows one.
 
 ## How to extend
 

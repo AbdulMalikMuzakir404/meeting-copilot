@@ -16,6 +16,7 @@ question and shows you a short answer from *your* material.
 - **Record a meeting** (Start/Stop): your voice and the others, live transcript, then an AI summary, follow-up
   draft, speaking-coach stats and the audio, saved in its own folder; ask later about past meetings
 - **Skills**: natural spoken answers out of the box; add your own Agent Skills (`SKILL.md`)
+- **Sessions**: each meeting keeps its own conversation; read back or continue earlier sessions from the top bar
 - **Answer modes**: Normal, Formal, Informal, Technical, Simple, Pitch, Interview: switch from the overlay's top bar
 
 > **Status: v0.1 beta** — macOS on Apple Silicon. Windows is in progress. Feedback very welcome.

@@ -10,6 +10,7 @@ import { useAttachments } from "../state/useAttachments";
 import { useEngineSession } from "../state/useEngineSession";
 import { useMeeting } from "../state/useMeeting";
 import { usePermissions } from "../state/usePermissions";
+import { useSessions } from "../state/useSessions";
 import Onboarding, { type StepId } from "../features/onboarding/Onboarding";
 import Overlay from "../features/overlay/Overlay";
 import SettingsPanel, { type Section } from "../features/settings/SettingsPanel";
@@ -27,6 +28,7 @@ export default function App() {
   const attachments = useAttachments();
   const permissions = usePermissions();
   const meeting = useMeeting();
+  const sessions = useSessions();
   const viewRef = useRef(view);
   viewRef.current = view;
   const started = useRef(false);
@@ -49,7 +51,8 @@ export default function App() {
     return () => { unDrop.then((f) => f()); };
   }, [apply, attachments.add]);
 
-  const clearAll = useCallback(() => { clearAnswer(); clearShot(); attachments.clear(); }, [clearAnswer, clearShot, attachments.clear]);
+  const clearAll = useCallback(() => { clearAnswer(); clearShot(); attachments.clear(); sessions.close(); },
+                               [clearAnswer, clearShot, attachments.clear, sessions.close]);
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {  // defaultPrevented: the Esc closed a dropdown (the answer mode list)
       if (ev.key === "Escape" && view.name === "overlay" && !ev.defaultPrevented) clearAll();
@@ -85,7 +88,7 @@ export default function App() {
                             onRunSetup={() => setView({ name: "onboarding" })} />;
     default:
       return <Overlay settings={settings} session={session} attachments={attachments} permissionsMissing={permissions.missing}
-                      meeting={meeting} onOpenSettings={() => setView({ name: "settings" })} onAction={onAction}
+                      meeting={meeting} sessions={sessions} onOpenSettings={() => setView({ name: "settings" })} onAction={onAction}
                       onTone={(tone) => onSave({ ...settings, tone }, false, false)} />;
   }
 }

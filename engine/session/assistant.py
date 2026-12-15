@@ -10,6 +10,8 @@ from ..skills import match_skills
 from .conversation import Conversation
 from .usage import UsageMeter
 
+IDLE_NEW_SESSION_S = 30 * 60
+
 
 class Assistant:
     def __init__(self, emit, conversation=None, usage=None):
@@ -25,6 +27,7 @@ class Assistant:
         self.advise = False        # let the AI consult the advisor on live answers (slower)
         self.stt_lock = threading.Lock()
         self.on_answered = None    # (question, answer) -> None, e.g. logged into the meeting being recorded
+        self.on_idle = None        # () -> None: starts a new session when a question comes after a long pause
         self.answering = False  # an answer is being generated (see is_answering)
         self.answer_turn = 0
         self.status_muted = lambda: False  # while the user holds the ask key, "recording" owns the status
@@ -71,6 +74,8 @@ class Assistant:
         if self.system is None:
             raise RuntimeError("Knowledge not loaded yet.")
         conv = self.conversation
+        if conv.idle_for() > IDLE_NEW_SESSION_S and self.on_idle:
+            self.on_idle()  # the last answer was long ago: that meeting is over, start a new session
         turn = conv.begin(ticket)  # atomic: no cancel can slip between the check and the new turn
         if turn is None:  # cancelled (or replaced) while waiting / transcribing
             return None
@@ -98,9 +103,8 @@ class Assistant:
                                            advise=self.advise)
         except Cancelled:
             return None
-        if not conv.is_current(turn):  # cancelled after the last chunk: drop it quietly
+        if not conv.record(question, ans, turn):  # cancelled after the last chunk: drop it quietly
             return None
-        conv.record(question, ans)
         self.usage.add(usage)
         if self.on_answered:
             self.on_answered(question, ans)

@@ -31,7 +31,9 @@ export type EngineEvent =
   | { event: "skills"; folder: string; skills: SkillInfo[] }
   | ({ event: "meeting" } & MeetingEvent)
   | { event: "transcript"; speaker: "me" | "others"; start: number; text: string }
-  | { event: "meetings"; meetings: MeetingInfo[] };
+  | { event: "meetings"; meetings: MeetingInfo[] }
+  | { event: "sessions"; sessions: SessionInfo[]; active: string }
+  | { event: "session"; session: SessionDetail };
 export type MeetingStats = { my_share: number; my_minutes: number; others_minutes: number; words_per_minute: number | null;
   fillers: Record<string, number>; longest_turn_seconds: number };
 export type MeetingEvent = { state: "idle" | "recording" | "finalizing" | "saved" | "error"; path?: string; started?: string;
@@ -39,6 +41,8 @@ export type MeetingEvent = { state: "idle" | "recording" | "finalizing" | "saved
   count?: number };
 export type MeetingInfo = { title: string; started: string | null; duration: number | null; path: string;
   summary: string | null; status: string };
+export type SessionInfo = { id: string; started: string; title: string; count: number; meeting: boolean; active: boolean };
+export type SessionDetail = { id: string; started: string; title: string; meeting: boolean; qa: { q: string; a: string; at: string }[] };
 export type SkillInfo = { name: string; description: string; builtin: boolean; use: "answer" | "meeting" | "user"; enabled: boolean };
 
 export function send(cmd: string, fields: Record<string, unknown> = {}) {

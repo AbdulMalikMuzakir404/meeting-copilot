@@ -145,6 +145,31 @@ def meetings_list(engine, msg, emit):
     emit(ev.MEETINGS, meetings=engine.meetings())
 
 
+@command("sessions_list")
+def sessions_list(engine, msg, emit):
+    engine.sessions.emit_list()
+
+
+@command("session_get")
+def session_get(engine, msg, emit):
+    emit(ev.SESSION, session=engine.sessions.get(msg.get("id")))
+
+
+@command("session_new")
+def session_new(engine, msg, emit):
+    engine.new_session()
+
+
+@command("session_resume")
+def session_resume(engine, msg, emit):
+    engine.resume_session(msg.get("id"))
+
+
+@command("session_delete")
+def session_delete(engine, msg, emit):
+    engine.delete_session(msg.get("id"))
+
+
 @command("meeting_test_feed", background=True)
 def meeting_test_feed(engine, msg, emit):
     """Tests only (MEETING_COPILOT_TEST=1): play WAV files into the recorder instead of real audio devices."""

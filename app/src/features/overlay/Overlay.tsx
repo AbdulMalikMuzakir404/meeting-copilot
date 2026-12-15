@@ -7,8 +7,10 @@ import type { ErrorAction } from "../../shared/errors";
 import type { Attachments } from "../../state/useAttachments";
 import type { EngineSession } from "../../state/useEngineSession";
 import type { Meeting } from "../../state/useMeeting";
+import type { Sessions } from "../../state/useSessions";
 import { MeetingNotice } from "./MeetingNotice";
 import { RecordButton } from "./RecordButton";
+import { SessionDrawer } from "./SessionDrawer";
 import { TranscriptDrawer } from "./TranscriptDrawer";
 import { ActionBar } from "./ActionBar";
 import { AttachmentChips } from "./AttachmentChips";
@@ -19,11 +21,11 @@ import { TopBar } from "./TopBar";
 import "./overlay.css";
 
 type Props = {
-  settings: AppSettings; session: EngineSession; attachments: Attachments; permissionsMissing: boolean; meeting: Meeting;
+  settings: AppSettings; session: EngineSession; attachments: Attachments; permissionsMissing: boolean; meeting: Meeting; sessions: Sessions;
   onOpenSettings: () => void; onAction: (a: ErrorAction) => void; onTone: (tone: string) => void;
 };
 
-export default function Overlay({ settings, session, attachments, permissionsMissing, meeting, onOpenSettings, onAction, onTone }: Props) {
+export default function Overlay({ settings, session, attachments, permissionsMissing, meeting, sessions, onOpenSettings, onAction, onTone }: Props) {
   const lang = settings.ui_language;
   const busy = session.status.state === "processing";
   const u = session.usage;
@@ -41,9 +43,10 @@ export default function Overlay({ settings, session, attachments, permissionsMis
 
   return (
     <div className="shell">
-      <TopBar settings={settings} status={session.status} onOpenSettings={onOpenSettings} onTone={onTone} />
+      <TopBar settings={settings} status={session.status} sessions={sessions} onOpenSettings={onOpenSettings} onTone={onTone} />
       {permissionsMissing && <PermissionBanner lang={lang} onFix={() => onAction("permissions")} />}
       <QaCards lang={lang} asked={session.asked} answer={session.answer} busy={busy} />
+      <SessionDrawer lang={lang} sessions={sessions} />
       {settings.live_transcript && meeting.state === "recording" && <TranscriptDrawer lang={lang} lines={meeting.lines} />}
       {meeting.result && <MeetingNotice lang={lang} result={meeting.result} onDismiss={meeting.dismiss} />}
       {session.notice?.code && (

@@ -175,6 +175,27 @@ def test_04b_answer_modes_change_the_register_not_the_language(engine, work):
     engine.wait(lambda e: e["event"] == "configured", 30)
 
 
+def test_04c_sessions_keep_each_meetings_conversation_apart(engine):
+    """A new session forgets the previous conversation; continuing that session brings it back."""
+    engine.send("session_new")  # earlier tests asked in the session this engine started with
+    engine.wait(lambda e: e["event"] == "sessions", 30)
+    engine.ask("For this conversation, remember the code word MARIGOLD. Reply with just OK.")
+    engine.send("sessions_list")
+    first = engine.wait(lambda e: e["event"] == "sessions", 30)[0]["active"]
+    engine.send("session_new")
+    engine.wait(lambda e: e["event"] == "sessions" and e["active"] != first, 30)
+    ask = "Which code word did I ask you to remember earlier in this conversation? If none, reply NONE."
+    done, _ = engine.ask(ask)
+    assert "marigold" not in done["text"].lower(), done["text"]
+    engine.send("session_resume", id=first)
+    engine.wait(lambda e: e["event"] == "sessions" and e["active"] == first, 30)
+    done, _ = engine.ask(ask)
+    assert "marigold" in done["text"].lower(), done["text"]
+    engine.send("session_get", id=first)
+    s = engine.wait(lambda e: e["event"] == "session", 30)[0]["session"]
+    assert len(s["qa"]) == 2 and "MARIGOLD" in s["qa"][0]["q"]
+
+
 def test_05_image_attachment(engine, work):
     done, got = engine.ask("What shape and colour is in the attached image? Answer in a few words.", [work / "shape.png"])
     q = next(e for e in got if e["event"] == "question")
